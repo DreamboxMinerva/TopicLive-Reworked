@@ -7,7 +7,7 @@
 // @run-at        document-end
 // @require       https://ajax.googleapis.com/ajax/libs/jquery/1.9.1/jquery.min.js
 // @icon          https://image.noelshack.com/fichiers/2026/25/5/1781893261-logo.png
-// @version       1.0.9
+// @version       1.1.1
 // @grant         GM_xmlhttpRequest
 // @connect       raw.githubusercontent.com
 // @noframes
@@ -15,14 +15,30 @@
 
 
 
-/*
- * 1.0.9 : polling adaptatif prudent inspiré de JVChat Premium, suppression
- * du polling séparé du compteur, backoff HTTP 429 avec prise en compte Retry-After.
- */
+const POSTS_PAR_PAGE = 20;
+const MAX_MESSAGES_DOM = 100;
 
-/**
- * Représente une page de topic et gère l'analyse du DOM pour en extraire les messages.
- */
+const CLOUDFLARE_LOGO = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMTkuMzUgMTAuMDRDMTguNjcgNi41OSAxNS42NCA0IDEyIDRDOS4xMSA0IDYuNiA1LjY0IDUuMzUgOC4wNEMyLjM0IDguMzYgMCAxMC45MSAwIDE0QzAgMTcuNzEgMi42OSAyMCA2IDIwSDE5QzIxLjc2IDIwIDI0IDE3Ljc2IDI0IDE1QzI0IDEyLjM2IDIxLjk1IDEwLjIyIDE5LjM1IDEwLjA0WiIgZmlsbD0iI0Y0ODAyMiIvPjwvc3ZnPg==';
+const ERROR_ICON_16 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAALEUExURUxpcf7ihv/0oeuVNfK1Xv7/wf//6uqPMPS3WvzRff/Vc/nOfv/sh//Pbf3WdEI9Rv7iiP7ce//2rv/Nb/zknv/bevutMv/gkv/wrPzgmfbFcvrXjPzkmv7xq//hf//skP3cgv/mhfGvVP/shF1KOXZNMP/Xff3poP/FYf/AXPmaDf/rhO2ePa+Viv/legAPPf62SvvQd/6NFS0rN/SkPfvZiNp0FoZFD7VUFf7ecf6UGP+fIur//xwYIvOIFuiKH+yIGY6Ki59rPi8rM/+dG1JPXXpwY56hqtyxZ+eQKfvTdURDUEZEUF5cZ/n39pZaHU1JUvnWgv7caIqHjXh5hTk4Q9t7F3dzd0FEVTw6RZViOpaUlpqYm/2QE+aGGEkyJI1pTE9MUtTT02daUyorOX99gPSMGBYVIv+REfCLGP+mDPmLFLFuJWRfYuqHFko3LuKEGEZCSf3ajf71s//4uP/riP/qhv/Zdf/lg//efP/1t//qn/3Sb//ll926b/vGbf/NavfWdP/0o/3iesiaXP/pgv/ddP/XcNSfV/q3VvK4VuvDav7uov/BUv/jeP/fdMSUV//aaLNpGv/rkP3GS/+ySN6QH+OvR//faP/ecP/HNP+yJ+aqMf2jIf66KfS3IvmZJKlnG7FiDfzigP/GKNqIGv6UFumNK2tna/+wJvC9Qv/AJuq0OCMiMP+nIvnOX/6kIpSGaC8wR//mdOyQGZ+WkkpLW4d/eO6dGy8sNsybN7qNPfilII2QnHhoXe3s7NbX24JqULO5x519UKCenyktQ66HSjk1Pv6TFG1rcLSwrj9EXS8qL83MzSEeJ8vKzmpmayMfKGRpfjo/TpWYpyomLY6OltDPzzQxOUFAU3x6fmxwfI6KjRscKZORlWpoctTT1Lu9wpqYm42Lj/+YHnJucp6eojc0PS8rMjU0PtiFJPONGDdGz4cAAABxdFJOUwCN+hdmAgIBAwL97P38aAIDY/392/4V/v7bdLu77P78cf2R/QIDAuX9+hj8agf9HP1ybK/nthuaGv7w/AHz4Ha9/uHY/aL9/LX+2kmW/vz9ytr+/fxveP7+bPz8+P7A/v3++/6I/r79AdwWdeb93X3+CABJWgAAAAlwSFlzAAALEwAACxMBAJqcGAAAARtJREFUGNMBEAHv/gAAABAAFiAcFBkbGgMACAcAAAAFABEdehh7fRdyCwQACQAABgABdBIfIR4VCg0TfyIAJgAADnMCDHV4eXd8gCgpiSwAACongiN2foGGh4iKjTCVNDYAMYwrhYOEi5GUkpabnTugPwA1ky6Oj5CXmp6ipamwRKZAAFGjOZmYnJ+kq7i8rrRJpz4ASrNSr6qsurvGw8G+tU22QgBIsUa30NnU0svCxb3AU61QAEWyVM/W3+Da2M3Hyb9XcUMATLlb197n4+LV3MzEyk6oPQBV0VxiZejm4d3b01hHQXEzAEvOYeXpZ21jX2BaT6E3Ly0APFlkb2zqcOvkXcg6MgAAJAAAAGgAamtmaW5eVjgAJQ8Ah7RsxA/wK1MAAABXelRYdFJhdyBwcm9maWxlIHR5cGUgaXB0YwAAeJzj8gwIcVYoKMpPy8xJ5VIAAyMLLmMLEyMTS5MUAxMgRIA0w2QDI7NUIMvY1MjEzMQcxAfLgEigSi4A6hcRdPJCNZUAAAAASUVORK5CYII=';
+const ERROR_ICON_24 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAACeVBMVEUAAAD8+/siHib7lxv+1mk6OEUmIiv+pyNHR1b+43r+uCksKTT8ixf+3HL+64v/6YT+wS00Mjz+44MYFBz+03P+23v+zGtVVmZCQkz+w1vqiBSsWgv++sv/8JHp6Oj/niD944rX1tf+7JH+3YIwLjf+yWP+xGPGllf+u1QdGSLtkxbleRb9vFr9s0uXlpmIhopVU1n++8T+9MO2tbdoaHPBiUrGxsdAPUnkdgv+1Xp3dXn+87z+87Wnpqn8oR1oZWr97Kv8zHFXWnD/0V1XSUXqpCf98pv65JPInmJLTWL+q0P/xzvoiCTx8O/96rT+/KL+7Jnys1LDjFD97br886L724z/yEXohzX+/qr866L93ZxeYHJxbnFPUmbqm1X9tlP9qjbomijHdhTogg3Pz9H+9smurbL984v0wHugg4SBiZX7zIX1034ZHCpkXF/jtV3Wplqaelr2t1b6r0r2qUJrU0HXlDXajDPlfijHeSPZihoRDRTU0c7++7PDubP85Kv625T904p5eoWKgnn1zHL/xWr2xWmSeGLzq1RSTlPLkE7ntEcvMkCUZDtDOzt4VDq8eznqpTjrlzXLgzS4dCnYfiTNiRrafxe4axPm4t7++r6zqqSlnJf3ypb1woz204jyuoLrsn713H2Ui3z9ynvwzXnprXf203O2oHL1yXGql2/dvGzyr2x6cmvTqmXlu2Lzq2G9l17LoFnXsFaqflHwnE3rlUfrq0WodzOrcC63bSW3ZQ6qoJ2RjI+lmHXatnDNsG2Zg2fywmTzqVuRb1Z0XVGieUvyp0jpikFkT0HaCA+lAAAAAXRSTlMAQObYZgAAAAlwSFlzAAALEwAACxMBAJqcGAAABO5pVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDkuMS1jMDAxIDc5LjE0NjI4OTksIDIwMjMvMDYvMjUtMjA6MDE6NTUgICAgICAgICI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOnhtcD0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLyIgeG1sbnM6ZGM9Imh0dHA6Ly9wdXJsLm9yZy9kYy9lbGVtZW50cy8xLjEvIiB4bWxuczpwaG90b3Nob3A9Imh0dHA6Ly9ucy5hZG9iZS5jb20vcGhvdG9zaG9wLzEuMC8iIHhtbG5zOnhtcE1NPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvbW0vIiB4bWxuczpzdEV2dD0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL3NUeXBlL1Jlc291cmNlRXZlbnQjIiB4bXA6Q3JlYXRvclRvb2w9IkFkb2JlIFBob3Rvc2hvcCAyNS4zIChXaW5kb3dzKSIgeG1wOkNyZWF0ZURhdGU9IjIwMjUtMDktMDJUMDE6NTY6NDUrMDI6MDAiIHhtcDpNb2RpZnlEYXRlPSIyMDI1LTA5LTAyVDAzOjMzOjQxKzAyOjAwIiB4bXA6TWV0YWRhdGFEYXRlPSIyMDI1LTA5LTAyVDAzOjMzOjQxKzAyOjAwIiBkYzpmb3JtYXQ9ImltYWdlL3BuZyIgcGhvdG9zaG9wOkNvbG9yTW9kZT0iMiIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDpiMjYyYmUwOC04OWExLTE1NGItOGZhYS1mOTVmNDcxNjE1ZmEiIHhtcE1NOkRvY3VtZW50SUQ9InhtcC5kaWQ6YjI2MmJlMDgtODlhMS0xNTRiLThmYWEtZjk1ZjQ3MTYxNWZhIiB4bXBNTTpPcmlnaW5hbERvY3VtZW50SUQ9InhtcC5kaWQ6YjI2MmJlMDgtODlhMS0xNTRiLThmYWEtZjk1ZjQ3MTYxNWZhIj4gPHhtcE1NOkhpc3Rvcnk+IDxyZGY6U2VxPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0iY3JlYXRlZCIgc3RFdnQ6aW5zdGFuY2VJRD0ieG1wLmlpZDpiMjYyYmUwOC04OWExLTE1NGItOGZhYS1mOTVmNDcxNjE1ZmEiIHN0RXZ0OndoZW49IjIwMjUtMDktMDJUMDE6NTY6NDUrMDI6MDAiIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFkb2JlIFBob3Rvc2hvcCAyNS4zIChXaW5kb3dzKSIvPiA8L3JkZjpTZXE+IDwveG1wTU06SGlzdG9yeT4gPC9yZGY6RGVzY3JpcHRpb24+IDwvcmRmOlJERj4gPC94OnhtcG1ldGE+IDw/eHBhY2tldCBlbmQ9InIiPz6AltmBAAAB9klEQVQokV1Sy2vTcBx9n883SX8k7cziZsBOLZQyWzA6x+bJoghDmBuIDBSdlyLozjuJA0X8A7yIJw+ioggDL8p2mAdRROpFq45NqtUdxmraNbi0abN4cCviuzweDx68xwO2Md2789jFhx1Jf2nqZ3mtFwmgPjQxCAAQAID00We5HSW3sva1S7zJv+gY4+W1jVIxUm/1/dr9diKIftmKGi9kliuQIBCgliTHuDUGCKB/w61UQewqQa2RJMdo1/uLYKRzPVgn6YKrNWrdY3DQlt+nAUb74+c6eQ/mH1VdXBvZZ9sl/dOPUQhkexbhQQvsAkYGZgY+AN8TrxyHp7HgeZBi0bimLZQBwJSA1Um6eseF5AKHlgAPetUH2kAkznUXLQCnr8Dz4Ff87UmkeAtwc+G5OQD+ubOzi8V1GVB1ZuDS85OroVBjc5OWn9x7nWg2I749JS6XWn335yMrzTOxcuC/pGAl2upytRRgDsukWnI4mSTdolRqF1mqopqALBPtyasKHVBUnRQ+ZdFTi1VCCvJvNbQEvwk5ZpNud8e/ye0IoChElGeDdGI+bHCO6PxtxQQUNoYOMrNJN5mt/YqqD58AAKhsWMzMiq7K4Zm7mpY5stUxbA4WbgghhBCapmUy1/89A0Yr7wDguLP3Mf7DbDabzU525B+VgKLP+4NhawAAAABJRU5ErkJggg==';
+
+function escapeHtml(s) {
+    return String(s === undefined || s === null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+async function decoderPayloadGzip(base64) {
+    const binaryString = atob(base64);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) bytes[i] = binaryString.charCodeAt(i);
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const decompressed = await new Response(stream).text();
+    return JSON.parse(decompressed);
+}
 
 async function extractPayloadGzip() {
     const scripts = document.getElementsByTagName('script');
@@ -32,13 +48,8 @@ async function extractPayloadGzip() {
             const match = content.match(/forumsAppPayload\s*=\s*["']?([^"']+)["']?/);
             if (match && match[1]) {
                 try {
-                    const binaryString = atob(match[1]);
-                    const bytes = new Uint8Array(binaryString.length);
-                    for (let i = 0; i < binaryString.length; i++) bytes[i] = binaryString.charCodeAt(i);
-                    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-                    const decompressed = await new Response(stream).text();
-                    return JSON.parse(decompressed);
-                } catch(e) {
+                    return await decoderPayloadGzip(match[1]);
+                } catch (e) {
                     return null;
                 }
             }
@@ -47,6 +58,9 @@ async function extractPayloadGzip() {
     return null;
 }
 
+/**
+ * Représente une page de topic et gère l'analyse du DOM pour en extraire les messages.
+ */
 class Page {
     constructor($page) {
         this.$page = $page;
@@ -63,7 +77,8 @@ class Page {
     maj() {
         if (TL.options.sound) {
             try {
-                TL.son.play();
+                const p = TL.son.play();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
             } catch (err) {
                 console.error(`[TopicLive+] Erreur son : ${err}`);
             }
@@ -80,11 +95,19 @@ class Page {
         } catch (err) {
             console.error(`[TopicLive+] Erreur jsli.Transformation() : ${err}`);
         }
-        const nb_messages = $(`${TL.class_msg}:not(.msg-pseudo-blacklist)`).size();
-        if (nb_messages > 100) {
-            let messagesASupprimer = nb_messages - 100;
+        const nb_messages = $(`${TL.class_msg}:not(.msg-pseudo-blacklist)`).length;
+        if (nb_messages > MAX_MESSAGES_DOM) {
+            let messagesASupprimer = nb_messages - MAX_MESSAGES_DOM;
             if (messagesASupprimer % 2 !== 0) messagesASupprimer++;
-            $(`${TL.class_msg}:not(.msg-pseudo-blacklist)`).slice(0, messagesASupprimer).remove();
+            const $aSupprimer = $(`${TL.class_msg}:not(.msg-pseudo-blacklist)`).slice(0, messagesASupprimer);
+            // Libère les handlers et références des messages retirés (les ids restent dans TL.idsVus)
+            $aSupprimer.each(function() {
+                const id = parseInt((this.id || '').replace('message-', ''), 10);
+                $(document).off(`click.tlmenu-${id}`);
+                TL.messagesParId.delete(id);
+            });
+            $aSupprimer.remove();
+            TL.messages = TL.messages.filter(m => TL.messagesParId.has(m.id_message));
         }
         dispatchEvent(new CustomEvent('topiclive:doneprocessing', {
             'detail': { jvcake: TL.jvCake }
@@ -99,21 +122,14 @@ class Page {
     }
 
     scan() {
+        TL.lastScanNew = 0;
         TL.ajaxTs = this.trouver('#ajax_timestamp_liste_messages').val();
         TL.ajaxHash = this.trouver('#ajax_hash_liste_messages').val();
 
-    const connectesText = $('.userCount').filter(function() {
-    return $(this).text().includes('connecté');
-}).find('.userCount__number').text().trim();
-
-if (connectesText && TL.$tl_connected_counter) {
-    TL.$tl_connected_counter.text(connectesText.split(' ')[0]);
-}
-
-const nbConnectes = this.trouver('.nb-connect-fofo').text().trim();
-if (nbConnectes.length) {
-    $('.nb-connect-fofo').text(nbConnectes);
-}
+        const nbConnectes = this.trouver('.nb-connect-fofo').text().trim();
+        if (nbConnectes.length) {
+            $('.nb-connect-fofo').text(nbConnectes);
+        }
 
         const isTextareaFocused = $(TL.formu.obtenirMessage()).is(':focus');
         let distanceFromBottom;
@@ -129,61 +145,57 @@ if (nbConnectes.length) {
 
         let messages_a_afficher = [];
         const nvMsgs = this.obtenirMessages();
-        // ── NOUVEAU : détection dernière page avec nouvelle pagination React ──
-              const isOnLastPage = TL.estSurDernierePage;
-
-
+        const isOnLastPage = TL.estSurDernierePage;
 
         try {
             for (let nvMsg of nvMsgs) {
-                let nv = true;
-                for (let ancienMsg of TL.messages) {
-                    if (ancienMsg.id_message == nvMsg.id_message) {
-                        nv = false;
-                        ancienMsg.update(nvMsg);
-                        break;
-                    }
+                const ancienMsg = TL.messagesParId.get(nvMsg.id_message);
+                if (ancienMsg) {
+                    ancienMsg.update(nvMsg);
+                    continue;
                 }
+                // Déjà vu puis retiré du DOM (limite de messages affichés) : ce n'est pas un nouveau message
+                if (TL.idsVus.has(nvMsg.id_message)) continue;
 
-                if (nv && isOnLastPage) {
-                   TL.messages.push(nvMsg);
-TL.nvxMessages++;
+                if (isOnLastPage) {
+                    TL.idsVus.add(nvMsg.id_message);
+                    TL.messagesParId.set(nvMsg.id_message, nvMsg);
+                    TL.messages.push(nvMsg);
+                    TL.nvxMessages++;
 
-// Le nouveau message doit rester dans #listMessages
-$('#listMessages').append(nvMsg.$message);
+                    // Le nouveau message doit rester dans #listMessages
+                    $('#listMessages').append(nvMsg.$message);
 
-nvMsg.$message.hide();
+                    nvMsg.$message.hide();
                     nvMsg.fixAvatar();
                     nvMsg.fixBlacklist();
                     setTimeout(() => { nvMsg.fixCitation(TL.ajaxTs, TL.ajaxHash); }, 1500);
                     nvMsg.initPartialQuote();
                     nvMsg.fixDeroulerCitation();
-                 //   nvMsg.fixImages();
 
+                    const entry = {
+                        message: nvMsg,
+                        cancelled: false
+                    };
 
+                    messages_a_afficher.push(entry);
 
-                const entry = {
-    message: nvMsg,
-    cancelled: false
-};
-
-messages_a_afficher.push(entry);
-
-dispatchEvent(new CustomEvent('topiclive:newmessage', {
-    detail: {
-        id: nvMsg.id_message,
-        jvcake: TL.jvCake,
-        cancel: () => {
-            entry.cancelled = true;
-        }
-    }
-}));
+                    dispatchEvent(new CustomEvent('topiclive:newmessage', {
+                        detail: {
+                            id: nvMsg.id_message,
+                            jvcake: TL.jvCake,
+                            cancel: () => {
+                                entry.cancelled = true;
+                            }
+                        }
+                    }));
                 }
             }
         } catch (err) {
             console.error(`[TopicLive+] Erreur nouveaux messages : ${err}`);
         }
 
+        TL.lastScanNew = messages_a_afficher.length;
         TL.majUrl(this);
 
         if (messages_a_afficher.length > 0) {
@@ -195,11 +207,13 @@ dispatchEvent(new CustomEvent('topiclive:newmessage', {
                         TL.nvxMessages--;
                     } else {
                         if (!$firstNewMessageToShow) $firstNewMessageToShow = msg.message.$message;
-                   msg.message.$message.show();
+                        msg.message.$message.show();
 
-msg.message.fixImages();
+                        msg.message.fixImages();
+                        // Boutons d'action prêts dès l'affichage (idempotent, évite le pop-in)
+                        try { msg.message.fixCitation(TL.ajaxTs, TL.ajaxHash); } catch (e) { console.error(e); }
 
-                                TL.addUnreadAnchor(msg.message.$message);
+                        TL.addUnreadAnchor(msg.message.$message);
                         maj = true;
                     }
                 }
@@ -278,17 +292,15 @@ class Message {
         if (TL.estMP) {
             this.id_message = 'MP';
         } else {
-            // ── NOUVEAU : l'ID est dans l'attribut id="message-XXXX" ──
             const rawId = $message.attr('id') || '';
             this.id_message = parseInt(rawId.replace('message-', ''), 10);
         }
-        // ── NOUVEAU : nouveaux sélecteurs React ──
         this.date = $('.messageUser__date', $message).text().replace(/[\r\n]|#[0-9]+$/g, '');
         this.edition = $message.find('.info-edition-msg').text();
         this.$message = $message;
-      // Sauvegarde du contenu original pour pouvoir restaurer le message
-this.originalHtml = this.$message.find('.messageUser__main').html();
-this.isDeleted = false;
+        // Sauvegarde du contenu original pour pouvoir restaurer le message
+        this.originalHtml = this.$message.find('.messageUser__main').html();
+        this.isDeleted = false;
         this.pseudo = $('.messageUser__label', $message).text().replace(/[\r\n]/g, '');
         this.supprime = false;
     }
@@ -298,72 +310,72 @@ this.isDeleted = false;
         avatar.attr('src', avatar.data('src') || avatar.attr('src'));
     }
 
-setDeleted(data) {
-    this.isDeleted = true;
-    this.deletedData = data;
+    setDeleted(data) {
+        this.isDeleted = true;
+        this.deletedData = data;
 
-    this.$message.addClass('messageUser--deleted');
+        this.$message.addClass('messageUser--deleted');
 
-    const $btn = this.$message.find('.tl-delete-btn');
+        const $btn = this.$message.find('.tl-delete-btn');
 
-    $btn
-        .removeClass('tl-delete-btn')
-        .addClass('tl-restore-btn')
-        .attr('title', 'Restaurer le message')
-        .find('.messageUser__actionLabel')
-        .text('Restaurer');
+        $btn
+            .removeClass('tl-delete-btn')
+            .addClass('tl-restore-btn')
+            .attr('title', 'Restaurer le message')
+            .find('.messageUser__actionLabel')
+            .text('Restaurer');
 
-    $btn.find('i')
-        .removeClass('icon-trash')
-        .addClass('icon-topic-restore');
+        $btn.find('i')
+            .removeClass('icon-trash')
+            .addClass('icon-topic-restore');
 
-    const restoreUrl = data.actions?.restore?.url;
+        const restoreUrl = data.actions?.restore?.url;
 
-    if (restoreUrl) {
-        this.$message.find('.tl-restore-btn')
-            .off('click')
-            .on('click', async () => {
+        if (restoreUrl) {
+            this.$message.find('.tl-restore-btn')
+                .off('click')
+                .on('click', async () => {
 
-                try {
-                    const res = await fetch(restoreUrl, {
-                        method: 'POST',
-                        credentials: 'include',
-                        headers: {
-                            'x-requested-with': 'XMLHttpRequest'
-                        }
-                    });
+                    try {
+                        const res = await fetch(restoreUrl, {
+                            method: 'POST',
+                            credentials: 'include',
+                            headers: {
+                                'x-requested-with': 'XMLHttpRequest'
+                            }
+                        });
 
-                    const json = await res.json();
+                        const json = await res.json();
 
-                    if (!json.success) return;
-                  TL.showToast(json.success[0]);
+                        if (!json.success) return;
+                        TL.showToast(json.success[0]);
 
-                    this.restore();
+                        this.restore();
 
-                } catch (e) {
-                    console.error(e);
-                }
-            });
+                    } catch (e) {
+                        console.error(e);
+                    }
+                });
+        }
     }
-}
 
-  restore() {
-    this.isDeleted = false;
+    restore() {
+        this.isDeleted = false;
 
-    this.$message.removeClass('messageUser--deleted');
+        this.$message.removeClass('messageUser--deleted');
 
-    const $btn = this.$message.find('.tl-restore-btn');
+        const $btn = this.$message.find('.tl-restore-btn');
 
-    $btn
-        .removeClass('tl-restore-btn')
-        .addClass('tl-delete-btn')
-        .attr('title', 'Supprimer le message')
-        .find('.messageUser__actionLabel').text('Supprimer');
+        $btn
+            .removeClass('tl-restore-btn')
+            .addClass('tl-delete-btn')
+            .attr('title', 'Supprimer le message')
+            .find('.messageUser__actionLabel').text('Supprimer');
 
-    $btn.find('i')
-        .removeClass('icon-topic-restore')
-        .addClass('icon-trash');
-}
+        $btn.find('i')
+            .removeClass('icon-topic-restore')
+            .addClass('icon-trash');
+    }
 
     fixBlacklist() {
         this.trouver('.bloc-options-msg > .picto-msg-tronche, .msg-pseudo-blacklist .btn-blacklist-cancel').on('click', () => {
@@ -386,54 +398,52 @@ setDeleted(data) {
         });
     }
 
- fixCitation(timestamp, hash) {
-    if (this.$message.find('.messageUser__action[title="Citer le message"]').length === 0) {
-        this.buildActionButtons();
+    fixCitation(timestamp, hash) {
+        if (this.$message.find('.messageUser__action[title="Citer le message"]').length === 0) {
+            this.buildActionButtons();
+        }
+
+        this.$message.find('.messageUser__action[title="Citer le message"]').off('click').on('click', () => {
+            const $msg = TL.formu.obtenirMessage();
+            const datePropre = this.date.trim().replace(/\s+/g, ' ');
+            const pseudoPropre = this.pseudo.trim().replace(/\s+/g, ' ');
+
+            const texteSource = TL.messagesTextMap ? TL.messagesTextMap[this.id_message] : undefined;
+            let nvmsg;
+            if (texteSource !== undefined) {
+                // On a le vrai texte source (avec ses > d'origine) : on ajoute juste un niveau de citation
+                nvmsg = `> Le ${datePropre} ${pseudoPropre} a écrit :\n> ${texteSource.split('\n').join('\n> ')}\n\n`;
+            } else {
+                // Fallback : ancienne méthode si le texte source n'est pas encore disponible
+                const contentNode = this.trouver(TL.class_contenu)[0];
+                const txt = contentNode ? contentNode.innerText.trim() : '';
+                nvmsg = `> Le ${datePropre} ${pseudoPropre} a écrit :\n>${txt.split('\n').join('\n> ')}\n\n`;
+            }
+
+            if ($msg[0].value === '') {
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call($msg[0], `${nvmsg}\n`);
+            } else {
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call($msg[0], `${$msg[0].value}\n\n${nvmsg}`);
+            }
+            $msg[0].dispatchEvent(new Event("input", { bubbles: true }));
+            location.hash = '#forums-post-message-editor';
+            setTimeout(() => { $msg[0].focus(); }, 50);
+        });
     }
 
-    this.$message.find('.messageUser__action[title="Citer le message"]').off('click').on('click', () => {
-        const $msg = TL.formu.obtenirMessage();
-        const datePropre = this.date.trim().replace(/\s+/g, ' ');
+    buildActionButtons() {
+
+        const actions = TL.messagesActionsMap ? TL.messagesActionsMap[this.id_message] : null;
+
         const pseudoPropre = this.pseudo.trim().replace(/\s+/g, ' ');
+        const pmUrl = actions?.privateMessage?.url || `https://www.jeuxvideo.com/messages-prives/nouveau.php?all_dest=${encodeURIComponent(pseudoPropre)}`;
+        const blacklistUrl = actions?.blacklist?.url || null;
+        const reportUrl = actions?.report?.url || null;
+        const kickUrl = TL.isModerator ? actions?.kick?.url : null;
+        const deleteUrl = TL.isModerator ? actions?.delete?.url : null;
+        const reportDirect = TL.isModerator ? reportUrl : null;
 
-        const texteSource = TL.messagesTextMap ? TL.messagesTextMap[this.id_message] : undefined;
-        let nvmsg;
-        if (texteSource !== undefined) {
-            // On a le vrai texte source (avec ses > d'origine) : on ajoute juste un niveau de citation
-            nvmsg = `> Le ${datePropre} ${pseudoPropre} a écrit :\n> ${texteSource.split('\n').join('\n> ')}\n\n`;
-        } else {
-            // Fallback : ancienne méthode si le texte source n'est pas encore disponible
-            const contentNode = this.trouver(TL.class_contenu)[0];
-            const txt = contentNode ? contentNode.innerText.trim() : '';
-            nvmsg = `> Le ${datePropre} ${pseudoPropre} a écrit :\n>${txt.split('\n').join('\n> ')}\n\n`;
-        }
-
-        if ($msg[0].value === '') {
-            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call($msg[0], `${nvmsg}\n`);
-        } else {
-            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call($msg[0], `${$msg[0].value}\n\n${nvmsg}`);
-        }
-        $msg[0].dispatchEvent(new Event("input", { bubbles: true }));
-        location.hash = '#forums-post-message-editor';
-        setTimeout(() => { $msg[0].focus(); }, 50);
-    });
-}
-
-
-buildActionButtons() {
-
-
-    const actions = TL.messagesActionsMap ? TL.messagesActionsMap[this.id_message] : null;
-
-    const pseudoPropre = this.pseudo.trim().replace(/\s+/g, ' ');
-    const pmUrl = actions?.privateMessage?.url || `https://www.jeuxvideo.com/messages-prives/nouveau.php?all_dest=${encodeURIComponent(pseudoPropre)}`;
-    const blacklistUrl = actions?.blacklist?.url || null;
-    const reportUrl = actions?.report?.url || null;
-const kickUrl = TL.isModerator ? actions?.kick?.url : null;
-  const deleteUrl = TL.isModerator ? actions?.delete?.url : null;
-  const reportDirect = TL.isModerator ? reportUrl : null;
-
-const innerHtml = `
+        const innerHtml = `
     <div class="tl-inline-actions" style="display:flex; align-items:center; gap:8px;">
         <button type="button" class="messageUser__action tl-quote-btn" title="Citer le message">
             <i class="messageUser__actionIcon icon-quotes"></i>
@@ -518,174 +528,169 @@ const innerHtml = `
     type="checkbox"
     class="checkboxButton messageUser__checkbox tl-checkbox">
 ` : ''}`;
-    let $headerActions = this.$message.find('.messageUser__headerActions');
-    if ($headerActions.length === 0) {
-        const $header = this.$message.find('.messageUser__header');
-        if ($header.length > 0) {
-            $header.append('<div class="messageUser__headerActions js-message-user-actions"></div>');
-            $headerActions = this.$message.find('.messageUser__headerActions');
+        let $headerActions = this.$message.find('.messageUser__headerActions');
+        if ($headerActions.length === 0) {
+            const $header = this.$message.find('.messageUser__header');
+            if ($header.length > 0) {
+                $header.append('<div class="messageUser__headerActions js-message-user-actions"></div>');
+                $headerActions = this.$message.find('.messageUser__headerActions');
+            }
         }
+        if ($headerActions.length > 0 && $headerActions.find('.tl-quote-btn').length === 0) {
+            $headerActions.html(innerHtml);
 
+            const $checkbox = $headerActions.find('.tl-checkbox');
 
+            if ($checkbox.length) {
 
-    }
-    if ($headerActions.length > 0 && $headerActions.find('.tl-quote-btn').length === 0) {
-        $headerActions.html(innerHtml);
+                $checkbox.data('message', this);
 
+                $checkbox.off('change').on('change', () => {
+                    TL.updateSelectionBar();
+                });
 
-   const $checkbox = $headerActions.find('.tl-checkbox');
+            }
 
-if ($checkbox.length) {
+            const $wrap = $headerActions.find('.messageUser__moreContainer');
+            const $moreButton = $wrap.find('.messageUser__moreButton');
+            const $menu = $wrap.find('.messageUser__modalContainer');
+            const $overlay = $wrap.find('.messageUser__overlay');
 
-    $checkbox.data('message', this);
+            const openModal = () => {
+                $menu.addClass('messageUser__modalContainer--isOpen');
+            };
 
-    $checkbox.off('change').on('change', () => {
-        TL.updateSelectionBar();
-    });
+            const closeModal = () => {
+                $menu.removeClass('messageUser__modalContainer--isOpen');
+            };
 
-}
+            $moreButton.off('click').on('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
 
-       const $wrap = $headerActions.find('.messageUser__moreContainer');
-const $moreButton = $wrap.find('.messageUser__moreButton');
-const $menu = $wrap.find('.messageUser__modalContainer');
-const $overlay = $wrap.find('.messageUser__overlay');
-
-const openModal = () => {
-    $menu.addClass('messageUser__modalContainer--isOpen');
-};
-
-const closeModal = () => {
-    $menu.removeClass('messageUser__modalContainer--isOpen');
-};
-
-$moreButton.off('click').on('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if ($menu.hasClass('messageUser__modalContainer--isOpen')) {
-        closeModal();
-    } else {
-        openModal();
-    }
-});
-
-$overlay.off('click').on('click', closeModal);
-
-$(document)
-    .off(`click.tlmenu-${this.id_message}`)
-    .on(`click.tlmenu-${this.id_message}`, (e) => {
-        if (!$(e.target).closest($wrap).length) {
-            closeModal();
-        }
-    });
-
-$wrap.find('.messageUser__cancel').off('click').on('click', closeModal);
-
-if (kickUrl) {
-    $headerActions.find('.tl-kick-btn').off('click').on('click', () => {
-      const ajaxHash = (blacklistUrl || reportUrl || '').match(/ajax_hash=([^&]+)/)?.[1] || TL.ajaxHash;
-const url = `https://www.jeuxvideo.com/forums/author/kick?message_id=${this.id_message}&forum_id=${TL.currentForumId}&ajax_hash=${ajaxHash}`;
-        this.openKickForm(url);
-    });
-}
-
-
-if (reportUrl) {
-
-    this.$message.find('.tl-report-btn')
-        .off('click')
-        .on('click', () => {
-
-            closeModal();
-            this.openReportForm(reportUrl);
-
-        });
-
-}
-
-if (deleteUrl) {
-    $headerActions.find('.tl-delete-btn').off('click').on('click', async () => {
-
-        try {
-            const res = await fetch(deleteUrl, {
-                method: 'POST',
-                credentials: 'include',
-                headers: {
-                    'x-requested-with': 'XMLHttpRequest'
+                if ($menu.hasClass('messageUser__modalContainer--isOpen')) {
+                    closeModal();
+                } else {
+                    openModal();
                 }
             });
 
-            const json = await res.json();
+            $overlay.off('click').on('click', closeModal);
 
-            if (!json.success) return;
-TL.showToast(json.success[0]);
-            const response = await fetch(
-                `https://www.jeuxvideo.com/forums/list_messages/?permalink=1&ids=${this.id_message}`,
-                {
-                    credentials: 'include'
-                }
-            );
+            $(document)
+                .off(`click.tlmenu-${this.id_message}`)
+                .on(`click.tlmenu-${this.id_message}`, (e) => {
+                    if (!$(e.target).closest($wrap).length) {
+                        closeModal();
+                    }
+                });
 
-            const data = await response.json();
+            $wrap.find('.messageUser__cancel').off('click').on('click', closeModal);
 
-            if (!data.success || !data.items?.length) return;
-
-            this.setDeleted(data.items[0]);
-
-        } catch (e) {
-            console.error(e);
-        }
-
-    });
-}
-
-    if (blacklistUrl) {
-    $wrap.find('.tl-blacklist-btn').off('click').on('click', () => {
-
-        const separator = blacklistUrl.includes('?') ? '&' : '?';
-        const fullUrl = blacklistUrl.includes('action=') ? blacklistUrl : `${blacklistUrl}${separator}action=add`;
-
-        const $btn = $wrap.find('.tl-blacklist-btn');
-
-        $btn
-            .prop('disabled', true)
-            .attr('aria-busy', 'true');
-
-        if (!$btn.find('.messageUser__loader').length) {
-            $btn.prepend('<span class="loader messageUser__loader"></span>');
-        }
-
-        fetch(fullUrl, {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-                'x-requested-with': 'XMLHttpRequest'
+            if (kickUrl) {
+                $headerActions.find('.tl-kick-btn').off('click').on('click', () => {
+                    const ajaxHash = (blacklistUrl || reportUrl || '').match(/ajax_hash=([^&]+)/)?.[1] || TL.ajaxHash;
+                    const url = `https://www.jeuxvideo.com/forums/author/kick?message_id=${this.id_message}&forum_id=${TL.currentForumId}&ajax_hash=${ajaxHash}`;
+                    this.openKickForm(url);
+                });
             }
-        })
-        .then(r => r.json())
-        .then(data => {
 
-            closeModal();
+            if (reportUrl) {
 
-            if (data && data.success) {
+                this.$message.find('.tl-report-btn')
+                    .off('click')
+                    .on('click', () => {
 
-                const aliasId = blacklistUrl.match(/alias_id=(\d+)/)?.[1];
-                const ajaxHashMatch = blacklistUrl.match(/ajax_hash=([^&]+)/)?.[1];
-                const removeUrl = `https://www.jeuxvideo.com/forums/author/blacklist?alias_id=${aliasId}&ajax_hash=${ajaxHashMatch}&action=delete`;
+                        closeModal();
+                        this.openReportForm(reportUrl);
 
-               const $card = this.$message.find('.messageUser__card');
-const $header = $card.find('.messageUser__header');
-const $main = $card.find('.messageUser__main');
+                    });
 
-$header.hide();
-$main.hide();
+            }
 
-$card.append(`
+            if (deleteUrl) {
+                $headerActions.find('.tl-delete-btn').off('click').on('click', async () => {
+
+                    try {
+                        const res = await fetch(deleteUrl, {
+                            method: 'POST',
+                            credentials: 'include',
+                            headers: {
+                                'x-requested-with': 'XMLHttpRequest'
+                            }
+                        });
+
+                        const json = await res.json();
+
+                        if (!json.success) return;
+                        TL.showToast(json.success[0]);
+                        const response = await fetch(
+                            `https://www.jeuxvideo.com/forums/list_messages/?permalink=1&ids=${this.id_message}`,
+                            {
+                                credentials: 'include'
+                            }
+                        );
+
+                        const data = await response.json();
+
+                        if (!data.success || !data.items?.length) return;
+
+                        this.setDeleted(data.items[0]);
+
+                    } catch (e) {
+                        console.error(e);
+                    }
+
+                });
+            }
+
+            if (blacklistUrl) {
+                $wrap.find('.tl-blacklist-btn').off('click').on('click', () => {
+
+                    const separator = blacklistUrl.includes('?') ? '&' : '?';
+                    const fullUrl = blacklistUrl.includes('action=') ? blacklistUrl : `${blacklistUrl}${separator}action=add`;
+
+                    const $btn = $wrap.find('.tl-blacklist-btn');
+
+                    $btn
+                        .prop('disabled', true)
+                        .attr('aria-busy', 'true');
+
+                    if (!$btn.find('.messageUser__loader').length) {
+                        $btn.prepend('<span class="loader messageUser__loader"></span>');
+                    }
+
+                    fetch(fullUrl, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'x-requested-with': 'XMLHttpRequest'
+                        }
+                    })
+                    .then(r => r.json())
+                    .then(data => {
+
+                        closeModal();
+
+                        if (data && data.success) {
+
+                            const aliasId = blacklistUrl.match(/alias_id=(\d+)/)?.[1];
+                            const ajaxHashMatch = blacklistUrl.match(/ajax_hash=([^&]+)/)?.[1];
+                            const removeUrl = `https://www.jeuxvideo.com/forums/author/blacklist?alias_id=${aliasId}&ajax_hash=${ajaxHashMatch}&action=delete`;
+
+                            const $card = this.$message.find('.messageUser__card');
+                            const $header = $card.find('.messageUser__header');
+                            const $main = $card.find('.messageUser__main');
+
+                            $header.hide();
+                            $main.hide();
+
+                            $card.append(`
 <div class="tl-blacklist-box">
     <div class="messageUser__header">
         <div class="messageUser__profil">
             <div class="messageUser__label">Auteur blacklisté</div>
-            <div class="messageUser__date">${this.date.trim()}</div>
+            <div class="messageUser__date">${escapeHtml(this.date.trim())}</div>
         </div>
     </div>
 
@@ -708,167 +713,166 @@ $card.append(`
 </div>
 `);
 
-                this.$message.addClass('messageUser--blacklisted');
+                            this.$message.addClass('messageUser--blacklisted');
 
-                this.$message.find('.tl-view-blacklisted-btn').on('click', () => {
-                 $card.find('.tl-blacklist-box').remove();
+                            this.$message.find('.tl-view-blacklisted-btn').on('click', () => {
+                                $card.find('.tl-blacklist-box').remove();
 
-$header.show();
-$main.show();
+                                $header.show();
+                                $main.show();
 
-this.$message.removeClass('messageUser--blacklisted');
+                                this.$message.removeClass('messageUser--blacklisted');
+                            });
+
+                            this.$message.find('.tl-unblacklist-btn').on('click', () => {
+                                const $removeBtn = this.$message.find('.tl-unblacklist-btn');
+
+                                $removeBtn.prop('disabled', true);
+
+                                if (!$removeBtn.find('.messageUser__loaderInline').length) {
+                                    $removeBtn.prepend('<span class="loader messageUser__loaderInline"></span>');
+                                }
+
+                                fetch(removeUrl, {
+                                    method: 'POST',
+                                    credentials: 'include',
+                                    headers: {
+                                        'x-requested-with': 'XMLHttpRequest'
+                                    }
+                                })
+                                .then(r => r.json())
+                                .then(data => {
+                                    if (data && data.success) {
+                                        $card.find('.tl-blacklist-box').remove();
+
+                                        $header.show();
+                                        $main.show();
+
+                                        this.$message.removeClass('messageUser--blacklisted');
+                                    }
+                                })
+                                .catch(err => {
+                                    console.error('[TopicLive+] Erreur retrait blacklist:', err);
+                                })
+                                .finally(() => {
+                                    $removeBtn.find('.messageUser__loaderInline').remove();
+                                    $removeBtn.prop('disabled', false);
+                                });
+                            });
+                        }
+                    })
+                    .catch(err => {
+                        closeModal();
+                        console.error('[TopicLive+] Erreur blacklist:', err);
+                    })
+                    .finally(() => {
+                        $btn.find('.messageUser__loader').remove();
+
+                        $btn
+                            .prop('disabled', false)
+                            .removeAttr('aria-busy');
+                    });
+
+                });
+            }
+        }
+    }
+
+    openReportForm(reportUrl) {
+        fetch(reportUrl, { credentials: 'include' })
+            .then(r => r.json())
+            .then(data => {
+                if (!data || !data.reasons) return;
+
+                let optionsHtml = '';
+                const pseudoMessage = escapeHtml(this.pseudo.trim());
+                for (const category in data.reasons) {
+                    optionsHtml += `<optgroup label="${escapeHtml(category)}">`;
+                    for (const reason of data.reasons[category]) {
+                        optionsHtml += `<option value="${escapeHtml(reason.id)}" data-label="${escapeHtml(reason.label)}">${escapeHtml(reason.label)}</option>`;
+                    }
+                    optionsHtml += `</optgroup>`;
+                }
+
+                const $overlay = $('<div class="tl-report-overlay" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:999999;display:flex;align-items:center;justify-content:center;"></div>');
+
+                const $modal = $('<div class="modalWrapper__main" style="background:rgb(39,42,48);color:rgb(242,242,242);font-size:15px;padding:20px;border-radius:12px;width:440px;max-width:90vw;box-shadow:0 8px 32px rgba(0,0,0,0.5);"><div class="modalWrapper__header" style="background:transparent;padding:0 0 20px;margin:0 0 20px;display:flex;justify-content:space-between;align-items:center;"><div class="modalWrapper__title" style="font-size:17px;font-weight:700;text-transform:uppercase;">Faire un signalement</div><button class="tl-report-close" style="background:transparent;border:none;color:rgb(242,242,242);font-size:18px;cursor:pointer;"><span class="icon-close"></span></button></div><div class="modalWrapper__content"><form action="#" class="report"><div class="report__field" style="margin:0 0 15px;"><label class="report__label" style="font-weight:700;display:inline;">Pseudo :</label><span class="report__value" style="color:rgb(61,135,245);font-weight:700;margin-left:10px;">' + pseudoMessage + '</span></div><div class="report__field" style="margin:0 0 15px;"><label for="motif" class="report__label" style="font-weight:700;display:block;">Motif :</label><select name="motif" id="motif" class="report__select tl-report-motif" style="background:rgb(48,50,54);color:rgb(242,242,242);padding:7px 12px;margin:5px 0 0;border-radius:12px;border:1px solid rgb(99,101,105);width:100%;font-size:15px;"><option value="">Sélectionnez un motif</option>' + optionsHtml + '</select></div><div class="report__field" style="margin:0 0 15px;"><label for="reason" class="report__label" style="font-weight:700;display:block;">Remarques :</label><textarea name="reason" id="reason" rows="4" placeholder="Merci de saisir les remarques" class="report__textarea tl-report-remarque" style="background:rgb(48,50,54);color:rgb(242,242,242);padding:7px 12px;margin:5px 0 0;border-radius:12px;border:1px solid rgb(99,101,105);width:100%;font-size:15px;resize:vertical;"></textarea></div><div class="report__field" style="margin:0 0 15px;"><div class="report__description" style="color:rgb(158,158,158);font-size:13px;margin:5px 0 15px;">En cliquant sur le bouton d\'envoi, je déclare penser de bonne foi que les informations et allégations que ma notification contient sont exactes et complètes.</div></div><div class="tl-report-msg" style="margin-bottom:12px;font-size:13px;"></div><div class="report__actions" style="display:flex;justify-content:center;"><button class="report__submit tl-report-submit" type="button" style="background:rgb(61,135,245);color:rgb(0,0,0);padding:8px 20px;border-radius:18px;border:1px solid rgb(61,135,245);font-size:15px;cursor:pointer;">Valider</button></div></form></div></div>');
+
+                $overlay.append($modal);
+                $('body').append($overlay);
+                $modal.css({ 'opacity': '1', 'visibility': 'visible' });
+
+                $overlay.find('.tl-report-close').on('click', () => $overlay.remove());
+
+                $overlay.on('click', (e) => {
+                    if (e.target === $overlay[0]) {
+                        $overlay.remove();
+                    }
                 });
 
-           this.$message.find('.tl-unblacklist-btn').on('click', () => {
-    const $removeBtn = this.$message.find('.tl-unblacklist-btn');
+                $overlay.find('.tl-report-submit').on('click', () => {
+                    const $select = $overlay.find('.tl-report-motif');
+                    const motifId = $select.val();
+                    const motifLabel = $select.find('option:selected').data('label');
 
-    $removeBtn.prop('disabled', true);
+                    if (!motifId) {
+                        $overlay.find('.tl-report-msg')
+                            .css('color', '#ef4444')
+                            .text('Le motif est obligatoire');
+                        return;
+                    }
 
-    if (!$removeBtn.find('.messageUser__loaderInline').length) {
-        $removeBtn.prepend('<span class="loader messageUser__loaderInline"></span>');
-    }
+                    const formData = new FormData();
+                    formData.append('motif', motifId);
+                    formData.append('reason', motifLabel || '');
+                    formData.append('formType', 'signalement');
 
-    fetch(removeUrl, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-            'x-requested-with': 'XMLHttpRequest'
-        }
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data && data.success) {
-         $card.find('.tl-blacklist-box').remove();
+                    for (const key in data.formSession) {
+                        formData.append(key, data.formSession[key]);
+                    }
 
-$header.show();
-$main.show();
-
-this.$message.removeClass('messageUser--blacklisted');
-        }
-    })
-    .catch(err => {
-        console.error('[TopicLive+] Erreur retrait blacklist:', err);
-    })
-    .finally(() => {
-        $removeBtn.find('.messageUser__loaderInline').remove();
-        $removeBtn.prop('disabled', false);
-    });
-});
-            }
-        })
-        .catch(err => {
-            closeModal();
-            console.error('[TopicLive+] Erreur blacklist:', err);
-        })
-        .finally(() => {
-            $btn.find('.messageUser__loader').remove();
-
-            $btn
-                .prop('disabled', false)
-                .removeAttr('aria-busy');
-        });
-
-    });
-}
-    }
-}
-
-  openReportForm(reportUrl) {
-    fetch(reportUrl, { credentials: 'include' })
-        .then(r => r.json())
-        .then(data => {
-            if (!data || !data.reasons) return;
-
-           let optionsHtml = '';
-const pseudoMessage = this.pseudo.trim();
-            for (const category in data.reasons) {
-                optionsHtml += `<optgroup label="${category}">`;
-                for (const reason of data.reasons[category]) {
-                    optionsHtml += `<option value="${reason.id}" data-label="${reason.label}">${reason.label}</option>`;
-                }
-                optionsHtml += `</optgroup>`;
-            }
-
-          const $overlay = $('<div class="tl-report-overlay" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:999999;display:flex;align-items:center;justify-content:center;"></div>');
-
-           const $modal = $('<div class="modalWrapper__main" style="background:rgb(39,42,48);color:rgb(242,242,242);font-size:15px;padding:20px;border-radius:12px;width:440px;max-width:90vw;box-shadow:0 8px 32px rgba(0,0,0,0.5);"><div class="modalWrapper__header" style="background:transparent;padding:0 0 20px;margin:0 0 20px;display:flex;justify-content:space-between;align-items:center;"><div class="modalWrapper__title" style="font-size:17px;font-weight:700;text-transform:uppercase;">Faire un signalement</div><button class="tl-report-close" style="background:transparent;border:none;color:rgb(242,242,242);font-size:18px;cursor:pointer;"><span class="icon-close"></span></button></div><div class="modalWrapper__content"><form action="#" class="report"><div class="report__field" style="margin:0 0 15px;"><label class="report__label" style="font-weight:700;display:inline;">Pseudo :</label><span class="report__value" style="color:rgb(61,135,245);font-weight:700;margin-left:10px;">' + pseudoMessage + '</span></div><div class="report__field" style="margin:0 0 15px;"><label for="motif" class="report__label" style="font-weight:700;display:block;">Motif :</label><select name="motif" id="motif" class="report__select tl-report-motif" style="background:rgb(48,50,54);color:rgb(242,242,242);padding:7px 12px;margin:5px 0 0;border-radius:12px;border:1px solid rgb(99,101,105);width:100%;font-size:15px;"><option value="">Sélectionnez un motif</option>' + optionsHtml + '</select></div><div class="report__field" style="margin:0 0 15px;"><label for="reason" class="report__label" style="font-weight:700;display:block;">Remarques :</label><textarea name="reason" id="reason" rows="4" placeholder="Merci de saisir les remarques" class="report__textarea tl-report-remarque" style="background:rgb(48,50,54);color:rgb(242,242,242);padding:7px 12px;margin:5px 0 0;border-radius:12px;border:1px solid rgb(99,101,105);width:100%;font-size:15px;resize:vertical;"></textarea></div><div class="report__field" style="margin:0 0 15px;"><div class="report__description" style="color:rgb(158,158,158);font-size:13px;margin:5px 0 15px;">En cliquant sur le bouton d\'envoi, je déclare penser de bonne foi que les informations et allégations que ma notification contient sont exactes et complètes.</div></div><div class="tl-report-msg" style="margin-bottom:12px;font-size:13px;"></div><div class="report__actions" style="display:flex;justify-content:center;"><button class="report__submit tl-report-submit" type="button" style="background:rgb(61,135,245);color:rgb(0,0,0);padding:8px 20px;border-radius:18px;border:1px solid rgb(61,135,245);font-size:15px;cursor:pointer;">Valider</button></div></form></div></div>');
-
-            $overlay.append($modal);
-            $('body').append($overlay);
-      $modal.css({ 'opacity': '1', 'visibility': 'visible' });
-
-          $overlay.find('.tl-report-close').on('click', () => $overlay.remove());
-
-            $overlay.on('click', (e) => {
-                if (e.target === $overlay[0]) {
-                    $overlay.remove();
-                }
-            });
-
-            $overlay.find('.tl-report-submit').on('click', () => {
-                const $select = $overlay.find('.tl-report-motif');
-                const motifId = $select.val();
-                const motifLabel = $select.find('option:selected').data('label');
-
-                if (!motifId) {
-                    $overlay.find('.tl-report-msg')
-                        .css('color', '#ef4444')
-                        .text('Le motif est obligatoire');
-                    return;
-                }
-
-                const formData = new FormData();
-                formData.append('motif', motifId);
-                formData.append('reason', motifLabel || '');
-                formData.append('formType', 'signalement');
-
-                for (const key in data.formSession) {
-                    formData.append(key, data.formSession[key]);
-                }
-
-                fetch(reportUrl, {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: {
-                        'x-requested-with': 'XMLHttpRequest',
-                        'Accept': 'application/json'
-                    },
-                    body: formData
-                })
-                .then(r => r.json())
-              .then(res => {
-    if (res.success && res.success.length) {
-        TL.showToast(res.success[0]);
-        $overlay.remove();
-    } else {
-        $overlay.find('.tl-report-msg')
-            .css('color', '#ef4444')
-            .text('Erreur lors du signalement.');
-    }
-})
-                .catch(() => {
-                    $overlay.find('.tl-report-msg')
-                        .css('color', '#ef4444')
-                        .text("Erreur lors de l'envoi.");
+                    fetch(reportUrl, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'x-requested-with': 'XMLHttpRequest',
+                            'Accept': 'application/json'
+                        },
+                        body: formData
+                    })
+                    .then(r => r.json())
+                    .then(res => {
+                        if (res.success && res.success.length) {
+                            TL.showToast(res.success[0]);
+                            $overlay.remove();
+                        } else {
+                            $overlay.find('.tl-report-msg')
+                                .css('color', '#ef4444')
+                                .text('Erreur lors du signalement.');
+                        }
+                    })
+                    .catch(() => {
+                        $overlay.find('.tl-report-msg')
+                            .css('color', '#ef4444')
+                            .text("Erreur lors de l'envoi.");
+                    });
                 });
-            });
-        })
-        .catch(err => console.error('[TopicLive+] Erreur chargement formulaire signalement:', err));
-}
+            })
+            .catch(err => console.error('[TopicLive+] Erreur chargement formulaire signalement:', err));
+    }
 
-openKickForm(kickUrl) {
+    openKickForm(kickUrl) {
         fetch(kickUrl, { credentials: 'include' })
             .then(r => r.json())
             .then(data => {
                 if (!data || !data.reasons) return;
                 let optionsHtml = '';
-                const pseudoKick = data.pseudo || this.pseudo.trim();
+                const pseudoKick = escapeHtml(data.pseudo || this.pseudo.trim());
                 for (const category in data.reasons) {
-                    optionsHtml += '<optgroup label="' + category + '">';
-                 for (const reason of data.reasons[category]) {
-    const desc = reason.description ? ' — ' + reason.description : '';
-    optionsHtml += '<option value="' + reason.id + '" data-label="' + reason.label + '" title="' + (reason.description || '') + '">' + reason.label + '</option>';
-}
+                    optionsHtml += '<optgroup label="' + escapeHtml(category) + '">';
+                    for (const reason of data.reasons[category]) {
+                        optionsHtml += '<option value="' + escapeHtml(reason.id) + '" data-label="' + escapeHtml(reason.label) + '" title="' + escapeHtml(reason.description || '') + '">' + escapeHtml(reason.label) + '</option>';
+                    }
                     optionsHtml += '</optgroup>';
                 }
                 const $overlay = $('<div class="tl-report-overlay" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:999999;display:flex;align-items:center;justify-content:center;"></div>');
@@ -876,10 +880,10 @@ openKickForm(kickUrl) {
                 $overlay.append($modal);
                 $('body').append($overlay);
                 $modal.css({ 'opacity': '1', 'visibility': 'visible' });
-          $overlay.find('.tl-kick-motif').on('change', function() {
-    const desc = $overlay.find('.tl-kick-motif option:selected').attr('title') || '';
-    $overlay.find('.tl-kick-desc').text(desc);
-});
+                $overlay.find('.tl-kick-motif').on('change', function() {
+                    const desc = $overlay.find('.tl-kick-motif option:selected').attr('title') || '';
+                    $overlay.find('.tl-kick-desc').text(desc);
+                });
                 $overlay.find('.tl-kick-close').on('click', () => $overlay.remove());
                 $overlay.on('click', (e) => { if (e.target === $overlay[0]) $overlay.remove(); });
                 $overlay.find('.tl-kick-submit').on('click', () => {
@@ -905,22 +909,22 @@ openKickForm(kickUrl) {
                         body: formData
                     })
                         .then(r => r.json())
-                        .then(res => { console.log('[TL DEBUG] réponse kick:', JSON.stringify(res));
-     if (res.success) {
-    $overlay.remove();
-    TL.showToast(res.success[0] || "L'utilisateur a été kické.");
+                        .then(res => {
+                            if (res.success) {
+                                $overlay.remove();
+                                TL.showToast(res.success[0] || "L'utilisateur a été kické.");
 
-    const $kickBtn = this.$message.find('.tl-kick-btn');
+                                const $kickBtn = this.$message.find('.tl-kick-btn');
 
-    $kickBtn
-        .find('i')
-        .removeClass('icon-kick')
-        .addClass('icon-kick-active');
-} else {
-    $overlay.find('.tl-kick-msg')
-        .css('color', '#ef4444')
-        .text((res.errors || ['Erreur lors du kick.']).join(' '));
-}
+                                $kickBtn
+                                    .find('i')
+                                    .removeClass('icon-kick')
+                                    .addClass('icon-kick-active');
+                            } else {
+                                $overlay.find('.tl-kick-msg')
+                                    .css('color', '#ef4444')
+                                    .text((res.errors || ['Erreur lors du kick.']).join(' '));
+                            }
                         })
                         .catch(() => { $overlay.find('.tl-kick-msg').css('color', '#ef4444').text('Erreur réseau.'); });
                 });
@@ -928,7 +932,7 @@ openKickForm(kickUrl) {
             .catch(err => console.error('[TopicLive+] Erreur chargement formulaire kick:', err));
     }
 
-  initPartialQuote() {
+    initPartialQuote() {
         const partialQuoteEvent = async (pointerEvent) => {
             await new Promise(resolve => setTimeout(resolve, 50));
             const selection = window.getSelection();
@@ -963,7 +967,7 @@ openKickForm(kickUrl) {
         TL.$partialQuoteButton.removeClass('active');
     }
 
-	fixDeroulerCitation() {
+    fixDeroulerCitation() {
         this.trouver('.message__blockquote').each(function() {
             const $quote = $(this);
             // On compte le nombre de blockquotes parents : on veut exactement 1 (= niveau 2)
@@ -981,41 +985,41 @@ openKickForm(kickUrl) {
         });
     }
 
-fixImages() {
+    fixImages() {
 
-    // Images <img>
-    this.trouver(TL.class_contenu).find('img').each(function () {
+        // Images <img>
+        this.trouver(TL.class_contenu).find('img').each(function () {
 
-        const $img = $(this);
-        const src = $img.attr('src');
-        const alt = $img.attr('alt');
+            const $img = $(this);
+            const src = $img.attr('src');
+            const alt = $img.attr('alt');
 
-        if (!src || !src.includes('/minis/') || !alt) return;
+            if (!src || !src.includes('/minis/') || !alt) return;
 
-        const extension = alt.split('.').pop();
-        const direct = src.replace(/\/minis\/(.*)\.\w+$/, `/fichiers/$1.${extension}`);
+            const extension = alt.split('.').pop();
+            const direct = src.replace(/\/minis\/(.*)\.\w+$/, `/fichiers/$1.${extension}`);
 
-        $img
-            .attr('loading', 'eager')
-            .attr('decoding', 'sync')
-            .css('object-fit', 'contain');
+            $img
+                .attr('loading', 'eager')
+                .attr('decoding', 'sync')
+                .css('object-fit', 'contain');
 
-        this.src = direct;
+            this.src = direct;
 
-    });
+        });
 
-    // Images Noelshack en background
-    this.trouver(TL.class_contenu).find('.js-lazy').each(function () {
+        // Images Noelshack en background
+        this.trouver(TL.class_contenu).find('.js-lazy').each(function () {
 
-        const url = $(this).attr('data-src-background');
+            const url = $(this).attr('data-src-background');
 
-        if (!url) return;
+            if (!url) return;
 
-        $(this).css('background-image', `url("${url}")`);
+            $(this).css('background-image', `url("${url}")`);
 
-    });
+        });
 
-}
+    }
 
     trouver(chose) {
         return this.$message.find(chose);
@@ -1046,32 +1050,20 @@ class Formulaire {
         this.observerLeMenuModeration();
     }
 
-
-
     observerLeMenuModeration() {
-        const SELECTEUR_MENU_MODO = '#form_alias_rang';
-        const setupListener = (selectElement) => {
-            selectElement.addEventListener('change', () => {
-                this.selectedGroup = selectElement.value;
-            });
-            this.selectedGroup = selectElement.value;
-        };
-        const observer = new MutationObserver((mutations, obs) => {
-            const menuModo = document.querySelector(SELECTEUR_MENU_MODO);
-            if (menuModo) {
-                setupListener(menuModo);
-                obs.disconnect();
-            }
+        // Délégation : plus d'observer permanent sur document.body
+        $(document).off('change.tlgroup').on('change.tlgroup', '#form_alias_rang', (e) => {
+            this.selectedGroup = e.target.value;
         });
-        observer.observe(document.body, { childList: true, subtree: true });
+        const menuModo = document.querySelector('#form_alias_rang');
+        if (menuModo) this.selectedGroup = menuModo.value;
     }
 
-observerLeBouton(selecteurBouton) {
-    // Avec la délégation, pas besoin d'attendre que le bouton existe
-    // On attache directement sur document
-    $(document).off('click.topiclive', selecteurBouton)
-               .on('click.topiclive', selecteurBouton, (e) => this.envoyer(e));
-}
+    observerLeBouton(selecteurBouton) {
+        // Avec la délégation, pas besoin d'attendre que le bouton existe
+        $(document).off('click.topiclive', selecteurBouton)
+                   .on('click.topiclive', selecteurBouton, (e) => this.envoyer(e));
+    }
 
     _getForumPayload() {
         try {
@@ -1108,9 +1100,13 @@ observerLeBouton(selecteurBouton) {
             TL.alert('Le message est vide.');
             return;
         }
+        const groupe = $('#form_alias_rang').val() || this.selectedGroup;
         let dataObject = {};
         if (this.formSessionData) {
             dataObject = { ...this.formSessionData };
+        } else if (TL.payloadFormSession) {
+            // formSession décodé (gzip) au démarrage
+            dataObject = { ...TL.payloadFormSession };
         } else {
             const forumPayload = this._getForumPayload();
             if (forumPayload && forumPayload.formSession) {
@@ -1123,15 +1119,14 @@ observerLeBouton(selecteurBouton) {
         dataObject.text = message;
         dataObject.topicId = this._getTopicId();
         dataObject.forumId = this._getForumId();
-        dataObject.group = this.selectedGroup;
+        dataObject.group = groupe;
         dataObject.messageId = "undefined";
         dataObject.ajax_hash = $('#ajax_hash_liste_messages').val();
         $boutonEnvoi.prop('disabled', true);
         $labelBouton.text('Envoi...');
         const self = this;
         const handleSuccess = (response) => {
-            // ── NOUVEAU : détection dernière page avec nouvelle pagination ──
-                        const isOnLastPage = TL.estSurDernierePage;
+            const isOnLastPage = TL.estSurDernierePage;
             self._setTextAreaValue($msgTextarea[0], '');
             if (isOnLastPage) {
                 if (response.redirectUrl) {
@@ -1151,7 +1146,6 @@ observerLeBouton(selecteurBouton) {
                     localStorage.setItem('tl_force_live_mode', 'true');
                     window.location.href = response.redirectUrl;
                 } else {
-                    // ── NOUVEAU : sélecteur pagination dernière page ──
                     const $bouton = $('.pagination__item--last:not(.pagination__item--disabled)');
                     let lastPageUrl = '';
                     if ($bouton.length > 0) {
@@ -1180,7 +1174,7 @@ observerLeBouton(selecteurBouton) {
                         text: message,
                         topicId: self._getTopicId(),
                         forumId: self._getForumId(),
-                        group: this.selectedGroup,
+                        group: groupe,
                         messageId: "undefined",
                         ajax_hash: $('#ajax_hash_liste_messages').val()
                     };
@@ -1222,10 +1216,10 @@ observerLeBouton(selecteurBouton) {
 
     afficherErreurs(msg) { TL.alert(msg); }
 
- obtenirMessage($form) {
-    if (typeof $form == 'undefined') $form = this.obtenirFormulaire();
-    return $form.find('#message_topic, #message_reponse');
-}
+    obtenirMessage($form) {
+        if (typeof $form == 'undefined') $form = this.obtenirFormulaire();
+        return $form.find('#message_topic, #message_reponse');
+    }
 
     obtenirFormulaire($page) {
         if (typeof $page === 'undefined') $page = $(document);
@@ -1241,6 +1235,7 @@ class Favicon {
         try {
             this.imageLoaded = false;
             this.pendingText = '';
+            this.lastText = undefined;
             this.canv = $('<canvas>').get(0);
             this.canv.width = 192;
             this.canv.height = 192;
@@ -1265,6 +1260,8 @@ class Favicon {
     maj(txt) {
         this.pendingText = txt;
         if (!this.imageLoaded) return;
+        // Évite de redessiner / recréer le <link> si rien n'a changé (appelé à chaque scroll)
+        if (txt === this.lastText) return;
         this.clear();
         if (txt && txt !== '') {
             const radius = 70, borderWidth = 8, centerX = radius + borderWidth, centerY = radius + borderWidth;
@@ -1286,6 +1283,7 @@ class Favicon {
             this.context.fillText(txt, centerX, centerY + verticalTextOffset);
         }
         this.replace();
+        this.lastText = txt;
     }
 
     replace() {
@@ -1295,17 +1293,17 @@ class Favicon {
     }
 
     setCloudflareIcon() {
-        const cloudflareLogo = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMTkuMzUgMTAuMDRDMTguNjcgNi41OSAxNS42NCA0IDEyIDRDOS4xMSA0IDYuNiA1LjY0IDUuMzUgOC4wNEMyLjM0IDguMzYgMCAxMC45MSAwIDE0QzAgMTcuNzEgMi42OSAyMCA2IDIwSDE5QzIxLjc2IDIwIDI0IDE3Ljc2IDI0IDE1QzI0IDEyLjM2IDIxLjk1IDEwLjIyIDE5LjM1IDEwLjA0WiIgZmlsbD0iI0Y0ODAyMiIvPjwvc3ZnPg==';
         $('link[rel*="icon"]').remove();
-        this.lien = $('<link>', { href: cloudflareLogo, rel: 'shortcut icon', type: 'image/svg+xml' });
+        this.lien = $('<link>', { href: CLOUDFLARE_LOGO, rel: 'shortcut icon', type: 'image/svg+xml' });
         $('head').append(this.lien);
+        this.lastText = undefined;
     }
 
     set410Icon() {
-        const errorIcon16 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAALEUExURUxpcf7ihv/0oeuVNfK1Xv7/wf//6uqPMPS3WvzRff/Vc/nOfv/sh//Pbf3WdEI9Rv7iiP7ce//2rv/Nb/zknv/bevutMv/gkv/wrPzgmfbFcvrXjPzkmv7xq//hf//skP3cgv/mhfGvVP/shF1KOXZNMP/Xff3poP/FYf/AXPmaDf/rhO2ePa+Viv/legAPPf62SvvQd/6NFS0rN/SkPfvZiNp0FoZFD7VUFf7ecf6UGP+fIur//xwYIvOIFuiKH+yIGY6Ki59rPi8rM/+dG1JPXXpwY56hqtyxZ+eQKfvTdURDUEZEUF5cZ/n39pZaHU1JUvnWgv7caIqHjXh5hTk4Q9t7F3dzd0FEVTw6RZViOpaUlpqYm/2QE+aGGEkyJI1pTE9MUtTT02daUyorOX99gPSMGBYVIv+REfCLGP+mDPmLFLFuJWRfYuqHFko3LuKEGEZCSf3ajf71s//4uP/riP/qhv/Zdf/lg//efP/1t//qn/3Sb//ll926b/vGbf/NavfWdP/0o/3iesiaXP/pgv/ddP/XcNSfV/q3VvK4VuvDav7uov/BUv/jeP/fdMSUV//aaLNpGv/rkP3GS/+ySN6QH+OvR//faP/ecP/HNP+yJ+aqMf2jIf66KfS3IvmZJKlnG7FiDfzigP/GKNqIGv6UFumNK2tna/+wJvC9Qv/AJuq0OCMiMP+nIvnOX/6kIpSGaC8wR//mdOyQGZ+WkkpLW4d/eO6dGy8sNsybN7qNPfilII2QnHhoXe3s7NbX24JqULO5x519UKCenyktQ66HSjk1Pv6TFG1rcLSwrj9EXS8qL83MzSEeJ8vKzmpmayMfKGRpfjo/TpWYpyomLY6OltDPzzQxOUFAU3x6fmxwfI6KjRscKZORlWpoctTT1Lu9wpqYm42Lj/+YHnJucp6eojc0PS8rMjU0PtiFJPONGDdGz4cAAABxdFJOUwCN+hdmAgIBAwL97P38aAIDY/392/4V/v7bdLu77P78cf2R/QIDAuX9+hj8agf9HP1ybK/nthuaGv7w/AHz4Ha9/uHY/aL9/LX+2kmW/vz9ytr+/fxveP7+bPz8+P7A/v3++/6I/r79AdwWdeb93X3+CABJWgAAAAlwSFlzAAALEwAACxMBAJqcGAAAARtJREFUGNMBEAHv/gAAABAAFiAcFBkbGgMACAcAAAAFABEdehh7fRdyCwQACQAABgABdBIfIR4VCg0TfyIAJgAADnMCDHV4eXd8gCgpiSwAACongiN2foGGh4iKjTCVNDYAMYwrhYOEi5GUkpabnTugPwA1ky6Oj5CXmp6ipamwRKZAAFGjOZmYnJ+kq7i8rrRJpz4ASrNSr6qsurvGw8G+tU22QgBIsUa30NnU0svCxb3AU61QAEWyVM/W3+Da2M3Hyb9XcUMATLlb197n4+LV3MzEyk6oPQBV0VxiZejm4d3b01hHQXEzAEvOYeXpZ21jX2BaT6E3Ly0APFlkb2zqcOvkXcg6MgAAJAAAAGgAamtmaW5eVjgAJQ8Ah7RsxA/wK1MAAABXelRYdFJhdyBwcm9maWxlIHR5cGUgaXB0YwAAeJzj8gwIcVYoKMpPy8xJ5VIAAyMLLmMLEyMTS5MUAxMgRIA0w2QDI7NUIMvY1MjEzMQcxAfLgEigSi4A6hcRdPJCNZUAAAAASUVORK5CYII=';
         $('link[rel*="icon"]').remove();
-        this.lien = $('<link>', { href: errorIcon16, rel: 'shortcut icon', type: 'image/png' });
+        this.lien = $('<link>', { href: ERROR_ICON_16, rel: 'shortcut icon', type: 'image/png' });
         $('head').append(this.lien);
+        this.lastText = undefined;
     }
 }
 
@@ -1336,107 +1334,119 @@ class TopicLive {
         this.isForumPage = false;
         this.$tl_connected_counter = null;
         this.isStandby = false;
-        this.changelogContent = null;
 
         this.estSurDernierePage = false;
+
+        // Suivi des messages : liste, index par id, ids déjà vus (même retirés du DOM)
+        this.messages = [];
+        this.messagesParId = new Map();
+        this.idsVus = new Set();
+        this.lastScanNew = 0;
+
+        // Flux continu sur une seule page : page confirmée existante + page réellement renvoyée par le serveur
+        this.pageConfirmee = 1;
+        this.pageRetournee = null;
+        this.chainer = false;
+
+        this.payloadFormSession = null;
 
         // Polling adaptatif inspiré de JVChat Premium (cadences volontairement prudentes).
         this.pollIntervals = [10000, 15000, 20000, 30000, 45000, 60000];
         this.pollIntervalIndex = 0;
         this.retryDelayMs = null;
         this.rateLimitBackoffMs = 0;
-        this.lastObservedUnreadCount = 0;
-
+        this.erreursConsecutives = 0;
+        this.dernierPoll = 0;
     }
 
- showToast(message, success = true) {
+    showToast(message, success = true) {
 
-    const $toast = $(
-        '<div style="position:fixed;top:60px;left:50%;transform:translateX(-50%);width:800px;max-width:100%;font-size:0.875rem;color:rgb(242,242,242);pointer-events:auto;background-color:' +
-        (success ? 'rgb(25,135,84)' : 'rgb(220,53,69)') +
-        ';background-clip:padding-box;border:1px solid rgba(255,255,255,0.1);box-shadow:0 16px 48px rgba(0,0,0,0.4);border-radius:12px;z-index:2147483647;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;gap:12px;">' +
-            '<span>' + message + '</span>' +
-            '<button style="background:transparent;border:none;color:rgb(242,242,242);font-size:18px;cursor:pointer;line-height:1;padding:0;">×</button>' +
-        '</div>'
-    );
-
-    $('body').append($toast);
-
-    $toast.find('button').on('click', () => $toast.remove());
-
-    setTimeout(() => $toast.remove(), 4000);
-}
-
-
-updateSelectionBar() {
-
-    const count = $('.messageUser__checkbox:checked').length;
-
-    if (!this.$selectionBar || !this.$selectionBar.length) {
-
-        this.$selectionBar = $(
-            '<div class="listActions__fixed">' +
-                '<button class="simpleButton listActions__button tl-selection-delete" type="button">Supprimer</button>' +
-                '<button class="simpleButton listActions__button tl-selection-restore" type="button">Restaurer</button>' +
+        const $toast = $(
+            '<div style="position:fixed;top:60px;left:50%;transform:translateX(-50%);width:800px;max-width:100%;font-size:0.875rem;color:rgb(242,242,242);pointer-events:auto;background-color:' +
+            (success ? 'rgb(25,135,84)' : 'rgb(220,53,69)') +
+            ';background-clip:padding-box;border:1px solid rgba(255,255,255,0.1);box-shadow:0 16px 48px rgba(0,0,0,0.4);border-radius:12px;z-index:2147483647;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;gap:12px;">' +
+                '<span class="tl-toast-text"></span>' +
+                '<button style="background:transparent;border:none;color:rgb(242,242,242);font-size:18px;cursor:pointer;line-height:1;padding:0;">×</button>' +
             '</div>'
         );
+        $toast.find('.tl-toast-text').text(message === undefined || message === null ? '' : String(message));
 
-        $('body').append(this.$selectionBar);
+        $('body').append($toast);
+
+        $toast.find('button').on('click', () => $toast.remove());
+
+        setTimeout(() => $toast.remove(), 4000);
     }
 
-    if (!this.selectionBarBound) {
+    updateSelectionBar() {
 
-        this.selectionBarBound = true;
+        const count = $('.messageUser__checkbox:checked').length;
 
-        this.$selectionBar.find('.tl-selection-delete')
-            .off('click')
-            .on('click', () => {
+        if (!this.$selectionBar || !this.$selectionBar.length) {
 
-                $('.messageUser__checkbox:checked').each(function () {
+            this.$selectionBar = $(
+                '<div class="listActions__fixed">' +
+                    '<button class="simpleButton listActions__button tl-selection-delete" type="button">Supprimer</button>' +
+                    '<button class="simpleButton listActions__button tl-selection-restore" type="button">Restaurer</button>' +
+                '</div>'
+            );
 
-                    const message = $(this).data('message');
+            $('body').append(this.$selectionBar);
+        }
 
-                    if (message) {
-                        message.$message.find('.tl-delete-btn').trigger('click');
-                    } else {
-                        $(this)
-                            .closest('.messageUser')
-                            .find('[title="Supprimer le message"]')
-                            .trigger('click');
-                    }
+        if (!this.selectionBarBound) {
+
+            this.selectionBarBound = true;
+
+            this.$selectionBar.find('.tl-selection-delete')
+                .off('click')
+                .on('click', () => {
+
+                    $('.messageUser__checkbox:checked').each(function () {
+
+                        const message = $(this).data('message');
+
+                        if (message) {
+                            message.$message.find('.tl-delete-btn').trigger('click');
+                        } else {
+                            $(this)
+                                .closest('.messageUser')
+                                .find('[title="Supprimer le message"]')
+                                .trigger('click');
+                        }
+
+                    });
 
                 });
 
-            });
+            this.$selectionBar.find('.tl-selection-restore')
+                .off('click')
+                .on('click', () => {
 
-        this.$selectionBar.find('.tl-selection-restore')
-            .off('click')
-            .on('click', () => {
+                    $('.messageUser__checkbox:checked').each(function () {
 
-                $('.messageUser__checkbox:checked').each(function () {
+                        const message = $(this).data('message');
 
-                    const message = $(this).data('message');
+                        if (message) {
+                            message.$message.find('.tl-restore-btn').trigger('click');
+                        } else {
+                            $(this)
+                                .closest('.messageUser')
+                                .find('[title="Restaurer le message"]')
+                                .trigger('click');
+                        }
 
-                    if (message) {
-                        message.$message.find('.tl-restore-btn').trigger('click');
-                    } else {
-                        $(this)
-                            .closest('.messageUser')
-                            .find('[title="Restaurer le message"]')
-                            .trigger('click');
-                    }
+                    });
 
                 });
+        }
 
-            });
+        if (count === 0) {
+            this.$selectionBar.hide();
+        } else {
+            this.$selectionBar.show();
+        }
     }
-
-    if (count === 0) {
-        this.$selectionBar.hide();
-    } else {
-        this.$selectionBar.show();
-    }
-}
 
     loadSettings() {
         const load = (key, defaultValue) => {
@@ -1453,16 +1463,15 @@ updateSelectionBar() {
         this.options.counterOnTopics = load('topiclive_counterOnTopics', true);
 
         this.options.mobileMode = load('topiclive_mobileMode', false);
-
     }
 
     charger() {
         if (this.oldInstance != this.instance) return;
-        const unreadBefore = this.nvxMessages || 0;
+        this.chainer = false;
         TL.GET(data => {
             new Page(data).scan();
-            const unreadAfter = this.nvxMessages || 0;
-            if (unreadAfter > unreadBefore) {
+            // Détection fiable : on se base sur ce que le scan vient réellement d'ajouter
+            if (this.lastScanNew > 0) {
                 this.pollIntervalIndex = 0;
             } else {
                 this.pollIntervalIndex = Math.min(this.pollIntervalIndex + 1, this.pollIntervals.length - 1);
@@ -1470,13 +1479,35 @@ updateSelectionBar() {
         });
     }
 
+    pageDepuisUrl(url) {
+        return parseInt(url.split('-')[3], 10) || 1;
+    }
+
+    urlPourPage(url, numero) {
+        const parts = url.split('-');
+        parts[3] = numero;
+        return parts.join('-');
+    }
+
     init() {
+        // Remise à zéro propre lors d'un changement de page sans rechargement (InstantClick)
+        window.clearTimeout(this.idanalyse);
+        window.clearTimeout(this.idForumAnalyse);
+        window.clearTimeout(this.idStart);
+        this.estSurDernierePage = false;
+        this.pollIntervalIndex = 0;
+        this.chainer = false;
+        this._posKey = null;
+        // retryDelayMs / rateLimitBackoffMs sont volontairement conservés (backoff 429 en cours)
+
         const estPageDeForum = document.URL.match(/\/forums\/(?:0|42|1)-/);
         if (!estPageDeForum) {
+            this.instance++;
             if (this.$tl_button) this.$tl_button.hide();
             if (this.$tl_forum_button) this.$tl_forum_button.hide();
             if (this.$tl_quick_reply_button) this.$tl_quick_reply_button.hide();
             if (this.$tl_connected_counter) this.$tl_connected_counter.hide();
+            if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.hide();
             return;
         }
         if (typeof $ === 'undefined') return;
@@ -1495,52 +1526,57 @@ updateSelectionBar() {
         this.unreadMessageAnchors = [];
         this.lastScrollTop = 0;
 
-     if (document.URL.match(/\/forums\/0-/)) {
-    this.isForumPage = true;
-    this.instance++;
-    this.url = document.URL;
+        if (document.URL.match(/\/forums\/0-/)) {
+            this.isForumPage = true;
+            this.instance++;
+            this.url = document.URL;
 
-    $('#topiclive-connected-counter, .tl-counter-button').hide();
+            $('#topiclive-connected-counter, .tl-counter-button').hide();
 
-    this.updateDesktopButtonPosition();
-    this.scanForumPageAndUpdate($(document));
-    this.loopForum();
-    return;
-}
+            this.updateDesktopButtonPosition();
+            this.scanForumPageAndUpdate($(document));
+            this.loopForum();
+            return;
+        }
 
         const analysable = document.URL.match(/\/forums\/(?:42|1)-/);
         if (!analysable) return;
 
         this.isForumPage = false;
         this.instance++;
-        window.clearTimeout(this.idCounterPoll);
         this.ajaxTs = $('#ajax_timestamp_liste_messages').val();
         this.ajaxHash = $('#ajax_hash_liste_messages').val();
         this.estMP = false;
         this.url = document.URL;
+        this.pageConfirmee = this.pageDepuisUrl(this.url);
+        this.pageRetournee = null;
 
-this.messagesActionsMap = {};
-this.messagesTextMap = {};
-this.isModerator = false;
-this.currentForumId = this._getCurrentForumId();
-extractPayloadGzip().then(payload => {
-    if (payload && payload.listMessage) {
-        for (const msg of payload.listMessage) {
-            this.messagesActionsMap[msg.id] = msg.actions;
-            this.messagesTextMap[msg.id] = msg.text;
-        }
-    }
-    this.currentUserPseudo = $('.headerAccount__pseudo').text().trim();
-    if (payload && payload.forumInfo && payload.forumInfo.data) {
-        const modBlock = payload.forumInfo.data.find(d => d.type === 'moderator');
-        if (modBlock && modBlock.body && modBlock.body[0] && modBlock.body[0].label) {
-            const modList = modBlock.body[0].label.map(l => l.value);
-            this.isModerator = modList.includes(this.currentUserPseudo);
-        }
-    }
-});
+        this.messagesActionsMap = {};
+        this.messagesTextMap = {};
+        this.isModerator = false;
+        this.payloadFormSession = null;
+        this.currentForumId = this._getCurrentForumId();
+        extractPayloadGzip().then(payload => {
+            if (payload && payload.listMessage) {
+                for (const msg of payload.listMessage) {
+                    this.messagesActionsMap[msg.id] = msg.actions;
+                    this.messagesTextMap[msg.id] = msg.text;
+                }
+            }
+            if (payload && payload.formSession) {
+                this.payloadFormSession = payload.formSession;
+            }
+            this.currentUserPseudo = $('.headerAccount__pseudo').text().trim();
+            if (payload && payload.forumInfo && payload.forumInfo.data) {
+                const modBlock = payload.forumInfo.data.find(d => d.type === 'moderator');
+                if (modBlock && modBlock.body && modBlock.body[0] && modBlock.body[0].label) {
+                    const modList = modBlock.body[0].label.map(l => l.value);
+                    this.isModerator = modList.includes(this.currentUserPseudo);
+                }
+            }
+        });
 
-        // ── NOUVEAU : sélecteurs adaptés à la nouvelle interface React JVC ──
+        // Sélecteurs adaptés à l'interface React JVC
         this.class_msg = '.messageUser';
         this.class_num_page = '.pagination__item--current';
         this.class_page_fin = '.pagination__item--last:not(.pagination__item--disabled)';
@@ -1552,6 +1588,12 @@ extractPayloadGzip().then(payload => {
             this.page = new Page($(document));
             this.formu = new Formulaire();
             this.messages = this.page.obtenirMessages();
+            this.messagesParId = new Map();
+            this.idsVus = new Set();
+            for (const m of this.messages) {
+                this.messagesParId.set(m.id_message, m);
+                this.idsVus.add(m.id_message);
+            }
             this.applySettings();
             this.updateDesktopButtonPosition();
             this.updateCounters();
@@ -1579,12 +1621,11 @@ extractPayloadGzip().then(payload => {
                 }
             }
 
-                     this.demarrerSiDernierePage();
+            this.demarrerSiDernierePage();
         }
     }
 
-      demarrerSiDernierePage() {
-        const POSTS_PAR_PAGE = 20;
+    demarrerSiDernierePage() {
         const postsDOM = $(this.class_msg).length;
 
         if (postsDOM < POSTS_PAR_PAGE) {
@@ -1594,12 +1635,20 @@ extractPayloadGzip().then(payload => {
             return;
         }
 
-        const testUrl = this.url.split('-');
-        const pageActuelle = parseInt(testUrl[3], 10) || 1;
-        testUrl[3] = pageActuelle + 1;
-        const urlPageSuivante = testUrl.join('-');
+        const pageActuelle = this.pageDepuisUrl(this.url);
+        const urlPageSuivante = this.urlPourPage(this.url, pageActuelle + 1);
 
-        if (this.isLoading) return;
+        // En cas d'erreur / 429 on réessaie plus tard au lieu de conclure "dernière page"
+        const reessayer = () => {
+            const inst = this.instance;
+            const delai = this.retryDelayMs !== null ? this.retryDelayMs : 15000;
+            window.clearTimeout(this.idStart);
+            this.idStart = setTimeout(() => {
+                if (inst === this.instance) this.demarrerSiDernierePage();
+            }, delai);
+        };
+
+        if (this.isLoading) { reessayer(); return; }
         this.isLoading = true;
         $.ajax({
             type: 'GET',
@@ -1615,7 +1664,7 @@ extractPayloadGzip().then(payload => {
                 const estRedirection = pageRetournee !== null && pageRetournee !== pageVoulue;
 
                 if (postsSuivants > 0 && !estRedirection) {
-
+                    // Une page suivante existe : on est sur une page ancienne, pas de direct ici
                 } else {
                     this.estSurDernierePage = true;
                     this.page.scan();
@@ -1624,26 +1673,23 @@ extractPayloadGzip().then(payload => {
             },
             error: (jqXHR) => {
                 if (jqXHR && jqXHR.status === 429) this.handleRateLimit(jqXHR);
-                this.estSurDernierePage = true;
-                this.page.scan();
-                this.loop();
+                reessayer();
             },
             complete: () => { this.isLoading = false; }
         });
     }
 
-   initOtherScriptObserver() {
+    initOtherScriptObserver() {
 
-    window.addEventListener('jvchat:activation', () => {
+        window.addEventListener('jvchat:activation', () => {
+            this.standby();
+        });
 
-        this.standby();
-    });
-
-    // Si JvChat est déjà ouvert au chargement
-    if (document.querySelector('#jvchat-main')) {
-        this.standby();
+        // Si JvChat est déjà ouvert au chargement
+        if (document.querySelector('#jvchat-main')) {
+            this.standby();
+        }
     }
-}
 
     standby() {
         if (this.isStandby) return;
@@ -1657,6 +1703,26 @@ extractPayloadGzip().then(payload => {
         this.isStandby = false;
         this.applySettings();
         if (this.isForumPage) { this.loopForum(); } else { this.loop(); }
+    }
+
+    onScroll() {
+        this.updateDesktopButtonPosition();
+        const st = $(window).scrollTop();
+        if (st < this.lastScrollTop && this.isChatModeActive) this.isChatModeActive = false;
+        this.lastScrollTop = st;
+        if (this.unreadMessageAnchors.length === 0) { this.updateCounters(); return; }
+        const viewportBottom = $(window).scrollTop() + $(window).height();
+        const messagesJustRead = [];
+        for (const $message of this.unreadMessageAnchors) {
+            const messageBottom = $message.offset().top + $message.outerHeight();
+            if (viewportBottom >= messageBottom) messagesJustRead.push($message);
+        }
+        if (messagesJustRead.length > 0) {
+            this.unreadMessageAnchors = this.unreadMessageAnchors.filter($anchor => !messagesJustRead.some($read => $read.is($anchor)));
+            this.nvxMessages -= messagesJustRead.length;
+            if (this.nvxMessages <= 0) { this.nvxMessages = 0; this.isChatModeActive = true; }
+        }
+        this.updateCounters();
     }
 
     initScrollButton() {
@@ -1728,13 +1794,12 @@ extractPayloadGzip().then(payload => {
         $('head').append(`<style>${buttonCss}</style>`);
 
         this.$tl_button = $(`<button id="topiclive-button" class="topiclive-floating-button"><span class="topiclive-counter"></span><span class="topiclive-arrow">${arrowIconSvg}</span></button>`).hide();
-      this.$tl_button.addClass('jvchat-hide');
+        this.$tl_button.addClass('jvchat-hide');
         this.$tl_button.get(0).TL = this;
         $('body').append(this.$tl_button);
 
         this.$tl_button.on('click', () => {
-            // ── NOUVEAU : détection dernière page ──
-                        const isOnLastPage = TL.estSurDernierePage;
+            const isOnLastPage = TL.estSurDernierePage;
             if (isOnLastPage) {
                 if (this.nvxMessages > 0) {
                     this.page.performScroll();
@@ -1754,32 +1819,26 @@ extractPayloadGzip().then(payload => {
             }
         });
 
+        // Scroll : throttle via requestAnimationFrame
+        let scrollTicking = false;
         $(window).on('scroll', () => {
-            this.updateDesktopButtonPosition();
-            const st = $(window).scrollTop();
-            if (st < this.lastScrollTop && this.isChatModeActive) this.isChatModeActive = false;
-            this.lastScrollTop = st;
-            if (this.unreadMessageAnchors.length === 0) { this.updateCounters(); return; }
-            const viewportBottom = $(window).scrollTop() + $(window).height();
-            const messagesJustRead = [];
-            for (const $message of this.unreadMessageAnchors) {
-                const messageBottom = $message.offset().top + $message.outerHeight();
-                if (viewportBottom >= messageBottom) messagesJustRead.push($message);
-            }
-            if (messagesJustRead.length > 0) {
-                this.unreadMessageAnchors = this.unreadMessageAnchors.filter($anchor => !messagesJustRead.some($read => $read.is($anchor)));
-                this.nvxMessages -= messagesJustRead.length;
-                if (this.nvxMessages <= 0) { this.nvxMessages = 0; this.isChatModeActive = true; }
-            }
-            this.updateCounters();
+            if (scrollTicking) return;
+            scrollTicking = true;
+            requestAnimationFrame(() => {
+                scrollTicking = false;
+                this.onScroll();
+            });
         });
-        $(window).on('resize', () => this.updateDesktopButtonPosition());
+        $(window).on('resize', () => {
+            this._posKey = null;
+            this.updateDesktopButtonPosition();
+        });
     }
 
     initForumListButton() {
         const listIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="17.2" height="17.2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>`;
         this.$tl_forum_button = $(`<button id="topiclive-forumlist-button" class="topiclive-floating-button">${listIconSvg}</button>`).hide();
-      this.$tl_forum_button.addClass('jvchat-hide');
+        this.$tl_forum_button.addClass('jvchat-hide');
         $('body').append(this.$tl_forum_button);
 
         let startX = 0, startY = 0, isDragging = false;
@@ -1811,7 +1870,7 @@ extractPayloadGzip().then(payload => {
     initQuickReplyButton() {
         const replyIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="17.5" height="17.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>`;
         this.$tl_quick_reply_button = $(`<button id="topiclive-quickreply-button" class="topiclive-floating-button">${replyIconSvg}</button>`).hide();
-      this.$tl_quick_reply_button.addClass('jvchat-hide');
+        this.$tl_quick_reply_button.addClass('jvchat-hide');
         $('body').append(this.$tl_quick_reply_button);
         this.$tl_quick_reply_button.on('click', () => { this.scrollToReplyForm(); });
     }
@@ -1825,7 +1884,6 @@ extractPayloadGzip().then(payload => {
         const listIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>`;
         const arrowIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>`;
         const githubIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`;
-        const videoIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="m15.586 8.086-5.48-4.383A.5.5 0 0 0 9.5 4.06v7.88a.5.5 0 0 0 .606.457l5.48-4.383a.5.5 0 0 0 0-.914zM1.5 2A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h8A1.5 1.5 0 0 0 11 12.5v-9A1.5 1.5 0 0 0 9.5 2h-8z"/></svg>`;
 
         const menuHtml = `
             <div id="tl-settings-overlay" style="display: none;"></div>
@@ -1878,12 +1936,6 @@ extractPayloadGzip().then(payload => {
                         </div>
                     </div>
                 </div>
-            </div>
-            <div id="tl-changelog-overlay" style="display: none;"></div>
-            <div id="tl-changelog-modal" style="display: none;">
-                <h2>Changelog TopicLive+</h2>
-                <pre id="tl-changelog-content">Chargement...</pre>
-                <button id="tl-changelog-close" class="btn">Fermer</button>
             </div>`;
 
         const menuCss = `
@@ -1939,11 +1991,6 @@ extractPayloadGzip().then(payload => {
             .tl-settings-footer { padding: 10px 15px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--tl-border-light); flex-shrink: 0; }
             .tl-footer-link { color: #007bff; cursor: pointer; font-size: 13px; text-decoration: none; display: flex; align-items: center; gap: 5px; }
             .tl-footer-link:hover { text-decoration: underline; color: #ff7505 !important; }
-            #tl-changelog-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 10000; }
-            #tl-changelog-modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 90%; max-width: 600px; max-height: 80vh; background: #2d2d2d; color: #f0f0f0; border: 1px solid #555; border-radius: 12px; box-shadow: 0 5px 25px rgba(0,0,0,0.5); z-index: 10001; display: flex; flex-direction: column; padding: 20px; }
-            #tl-changelog-modal h2 { margin-top: 0; color: #fff; border-bottom: 1px solid #555; padding-bottom: 10px; }
-            #tl-changelog-content { flex-grow: 1; overflow-y: auto; white-space: pre-wrap; font-family: monospace; background: #1e1e1e; padding: 15px; border-radius: 6px; }
-            #tl-changelog-close { margin-top: 20px; background-color: #6c757d; color: white; border: none; align-self: flex-end; }
             .jvc-embed-container { margin: 10px 0; border-radius: 8px; overflow: hidden; background: #000; }
             .jvc-embed-container.ratio-16-9 { position: relative; padding-bottom: 56.25%; height: 0; max-width: 640px; }
             .jvc-embed-container.ratio-16-9 iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
@@ -1977,31 +2024,24 @@ extractPayloadGzip().then(payload => {
         });
         this.attachSettingsListeners();
 
-        const $changelogModal = $('#tl-changelog-modal');
-        const $changelogOverlay = $('#tl-changelog-overlay');
-        const closeChangelog = () => { $changelogModal.hide(); $changelogOverlay.hide(); };
-        $('#tl-show-changelog').on('click', () => this.fetchAndShowChangelog());
-        $('#tl-changelog-close').on('click', closeChangelog);
-        $changelogOverlay.on('click', closeChangelog);
+        // ── Bouton settings dans la navbar JVC ──
+        const attachSettingsButton = () => {
+            const targetContainers = document.querySelectorAll(
+                '.buttonsNavbar__sticky .buttonsNavbar'
+            );
 
- // ── Bouton settings dans la navbar JVC ──
-const attachSettingsButton = () => {
-    const targetContainers = document.querySelectorAll(
-        '.buttonsNavbar__sticky .buttonsNavbar'
-    );
+            targetContainers.forEach(container => {
 
-    targetContainers.forEach(container => {
+                // Évite de créer plusieurs boutons
+                if (container.querySelector('.tl-settings-button')) return;
 
-        // Évite de créer plusieurs boutons
-        if (container.querySelector('.tl-settings-button')) return;
+                const button = document.createElement('button');
 
-        const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'buttonsNavbar__button tl-settings-button';
+                button.title = 'Paramètres TopicLive+';
 
-        button.type = 'button';
-        button.className = 'buttonsNavbar__button tl-settings-button';
-        button.title = 'Paramètres TopicLive+';
-
-        button.innerHTML = `
+                button.innerHTML = `
             <svg xmlns="http://www.w3.org/2000/svg"
                  width="17.5"
                  height="17.5"
@@ -2018,36 +2058,34 @@ const attachSettingsButton = () => {
             <div class="buttonsNavbar__label">TopicLive</div>
         `;
 
-        button.onclick = () => {
-            this.populateSettings();
-            this.$tl_settings_modal.show();
-            this.$tl_settings_overlay.show();
+                button.onclick = () => {
+                    this.populateSettings();
+                    this.$tl_settings_modal.show();
+                    this.$tl_settings_overlay.show();
+                };
+
+                container.appendChild(button);
+            });
         };
 
-        container.appendChild(button);
-    });
-};
+        // Première tentative immédiate
+        attachSettingsButton();
 
+        // Surveillance des changements du DOM (debounce via requestAnimationFrame)
+        let attachPending = false;
+        const observer = new MutationObserver(() => {
+            if (attachPending) return;
+            attachPending = true;
+            requestAnimationFrame(() => {
+                attachPending = false;
+                attachSettingsButton();
+            });
+        });
 
-// ── Première tentative immédiate ──
-attachSettingsButton();
-
-
-// ── Surveillance des changements du DOM ──
-const observer = new MutationObserver(() => {
-    attachSettingsButton();
-});
-
-observer.observe(document.body, {
-    childList: true,
-    subtree: true
-});
-
-
-// ── Filets de sécurité ──
-setTimeout(attachSettingsButton, 500);
-setTimeout(attachSettingsButton, 1500);
-setTimeout(attachSettingsButton, 3000);
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true
+        });
     }
 
     populateSettings() {
@@ -2077,7 +2115,6 @@ setTimeout(attachSettingsButton, 3000);
         $('#tl-sim-list').toggleClass('tl-sim-disabled', !this.tempOptions.listButton);
         $('#tl-li-list-swipe').toggle(this.tempOptions.listButton);
         $('#tl-sim-counter-topics').toggleClass('tl-sim-disabled', !this.tempOptions.counterOnTopics);
-
     }
 
     attachSettingsListeners() {
@@ -2091,7 +2128,6 @@ setTimeout(attachSettingsButton, 3000);
         $('#tl-setting-counter-topics').off('change').on('change', (e) => { this.tempOptions.counterOnTopics = $(e.target).is(':checked'); this.updateSimulatedButtons(); });
 
         $('#tl-setting-mobile-mode').off('change').on('change', (e) => { this.tempOptions.mobileMode = $(e.target).is(':checked'); });
-
     }
 
     saveSettings() {
@@ -2107,7 +2143,8 @@ setTimeout(attachSettingsButton, 3000);
         this.updateCounters();
         this.$tl_quick_reply_button.toggle(this.options.quickReplyButton && !this.isForumPage);
         this.$tl_forum_button.toggle(this.options.listButton && !this.isForumPage);
-        const wantCounter = this.isForumPage ? this.options.counterOnForums : this.options.counterOnTopics;
+        // Le compteur n'est jamais affiché sur la liste des topics (option dédiée inexistante)
+        const wantCounter = this.isForumPage ? false : this.options.counterOnTopics;
         if (this.options.mobileMode) {
             this.$tl_connected_counter.toggle(wantCounter);
             if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.hide();
@@ -2115,22 +2152,6 @@ setTimeout(attachSettingsButton, 3000);
             this.$tl_connected_counter.hide();
             if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.toggle(wantCounter && !this.isForumPage);
         }
-    }
-
-    fetchAndShowChangelog() {
-        const changelogUrl = 'https://raw.githubusercontent.com/moyaona/TopicLivePlus/main/Changelog.md';
-        const fallbackUrl = 'https://github.com/moyaona/TopicLivePlus/blob/main/Changelog.md';
-        const $modal = $('#tl-changelog-modal');
-        const $overlay = $('#tl-changelog-overlay');
-        const $content = $('#tl-changelog-content');
-        $overlay.show(); $modal.show();
-        if (this.changelogContent) { $content.text(this.changelogContent); return; }
-        $content.text('Chargement en cours...');
-        GM_xmlhttpRequest({
-            method: "GET", url: changelogUrl,
-            onload: (response) => { this.changelogContent = response.responseText; $content.text(this.changelogContent); },
-            onerror: () => { $content.html(`Le chargement a échoué. <a href="${fallbackUrl}" target="_blank" style="color:#007bff">${fallbackUrl}</a>`); }
-        });
     }
 
     toggleForumButtonState() {
@@ -2170,26 +2191,26 @@ setTimeout(attachSettingsButton, 3000);
         }
     }
 
-initConnectedCounter()
+    initConnectedCounter() {
+        if (this.$tl_connected_counter) this.$tl_connected_counter.remove();
+        if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.remove();
+        this.$tl_connected_counter = $('<div id="topiclive-connected-counter" class="topiclive-floating-button tl-counter-button"></div>');
+        this.$tl_connected_counter_clone = $('<div class="topiclive-floating-button tl-counter-button"></div>');
+        this.$tl_connected_counter.addClass('jvchat-hide');
+        this.$tl_connected_counter_clone.addClass('jvchat-hide');
 
-  {if (this.$tl_connected_counter) this.$tl_connected_counter.remove();
-if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.remove();
-    this.$tl_connected_counter = $('<div id="topiclive-connected-counter" class="topiclive-floating-button tl-counter-button"></div>');
-    this.$tl_connected_counter_clone = $('<div class="topiclive-floating-button tl-counter-button"></div>');
-   this.$tl_connected_counter.addClass('jvchat-hide');
-this.$tl_connected_counter_clone.addClass('jvchat-hide');
+        $('body').append(this.$tl_connected_counter);
+        $('body').append(this.$tl_connected_counter_clone);
 
-    $('body').append(this.$tl_connected_counter);
-    $('body').append(this.$tl_connected_counter_clone);
+        setTimeout(() => {
+            const nb = $('.userCount__number').first().text().trim();
+            if (nb) {
+                this.$tl_connected_counter.text(nb);
+                this.$tl_connected_counter_clone.text(nb);
+            }
+        }, 200);
+    }
 
-    setTimeout(() => {
-        const nb = $('.userCount__number').first().text().trim();
-        if (nb) {
-            this.$tl_connected_counter.text(nb);
-            this.$tl_connected_counter_clone.text(nb);
-        }
-    }, 200);
-}
     initPartialQuoteSystem() {
         const buttonCSS = `
             #tl-partial-quote-button { background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAEVJREFUeNpiYBgFFANGbIL/gQCuAAhwiYEAE6UuoI0BSE78gE8MpwFA7yZAmRvwiTHg0NwAxOeBuACIFXCJjQIqAoAAAwDEvS2y79EjywAAAABJRU5ErkJggg==) no-repeat; background-color: rgb(3, 94, 191); background-position: -1px -1px; border: 0; border-bottom: solid 2px rgb(2, 63, 128); border-radius: 2px; box-sizing: content-box; cursor: pointer; height: 16px; width: 16px; padding: 0; position: absolute; display: none; z-index: 1001; transform: translateX(-50%); }
@@ -2203,80 +2224,81 @@ this.$tl_connected_counter_clone.addClass('jvchat-hide');
         });
     }
 
-updateDesktopButtonPosition() {
-    if (!this.$tl_button || !this.$tl_forum_button || !this.$tl_quick_reply_button) return;
+    updateDesktopButtonPosition() {
+        if (!this.$tl_button || !this.$tl_forum_button || !this.$tl_quick_reply_button) return;
 
-    const scrollButtonBottom = 25;
-    const listButtonBottom = scrollButtonBottom + 35 + 8;
-    const replyButtonBottom = listButtonBottom + 35 + 8;
+        const $container = $('.conteneur-messages-pagi, .conteneur-topic-pagi, .container__main');
+        if (!$container.length) return;
 
-    const $container = $('.conteneur-messages-pagi, .conteneur-topic-pagi, .container__main');
-    if (!$container.length) return;
+        const basePositionRight = Math.round(
+            $container.offset().left + $container.outerWidth() + 15
+        );
 
-    const basePositionRight = Math.round(
-        $container.offset().left + $container.outerWidth() + 15
-    );
+        // Les boutons sont en position: fixed : on n'écrit dans le DOM que si la position a changé
+        if (this._posKey === basePositionRight) return;
+        this._posKey = basePositionRight;
 
-    if (this.$tl_connected_counter_clone) {
-        this.$tl_connected_counter_clone.css({
+        const scrollButtonBottom = 25;
+        const listButtonBottom = scrollButtonBottom + 35 + 8;
+        const replyButtonBottom = listButtonBottom + 35 + 8;
+
+        if (this.$tl_connected_counter_clone) {
+            this.$tl_connected_counter_clone.css({
+                position: 'fixed',
+                bottom: `${replyButtonBottom + 43}px`,
+                left: `${basePositionRight}px`,
+                right: 'auto',
+                top: 'auto',
+                transform: 'translateX(0)'
+            });
+        }
+
+        this.$tl_button.css({
             position: 'fixed',
-            bottom: `${replyButtonBottom + 43}px`,
+            bottom: `${scrollButtonBottom}px`,
             left: `${basePositionRight}px`,
             right: 'auto',
-            top: 'auto',
-            transform: 'translateX(0)'
+            top: 'auto'
         });
-    }
 
-    this.$tl_button.css({
-        position: 'fixed',
-        bottom: `${scrollButtonBottom}px`,
-        left: `${basePositionRight}px`,
-        right: 'auto',
-        top: 'auto'
-    });
-
-    this.$tl_forum_button.css({
-        position: 'fixed',
-        bottom: `${listButtonBottom}px`,
-        left: `${basePositionRight}px`,
-        right: 'auto',
-        top: 'auto'
-    });
-
-    this.$tl_quick_reply_button.css({
-        position: 'fixed',
-        bottom: `${replyButtonBottom}px`,
-        left: `${basePositionRight}px`,
-        right: 'auto',
-        top: 'auto'
-    });
-
-    if (this.$tl_connected_counter) {
-        this.$tl_connected_counter.css({
+        this.$tl_forum_button.css({
             position: 'fixed',
-            top: '60px',
-            right: '20px',
-            left: 'auto',
-            bottom: 'auto'
+            bottom: `${listButtonBottom}px`,
+            left: `${basePositionRight}px`,
+            right: 'auto',
+            top: 'auto'
         });
-    }
-}
 
+        this.$tl_quick_reply_button.css({
+            position: 'fixed',
+            bottom: `${replyButtonBottom}px`,
+            left: `${basePositionRight}px`,
+            right: 'auto',
+            top: 'auto'
+        });
+
+        if (this.$tl_connected_counter) {
+            this.$tl_connected_counter.css({
+                position: 'fixed',
+                top: '60px',
+                right: '20px',
+                left: 'auto',
+                bottom: 'auto'
+            });
+        }
+    }
 
     updateCounters() {
         if (this.isStandby || this.isForumPage) return;
         if (this.isBlocked) {
             const $counter = this.$tl_button.find('.topiclive-counter');
-            const cloudflareLogo = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMTkuMzUgMTAuMDRDMTguNjcgNi45OSAxNS42NCA0IDEyIDRDOS4xMSA0IDYuNiA1LjY0IDUuMzUgOC4wNEMyLjM0IDguMzYgMCAxMC45MSAwIDE0QzAgMTcuMzEgMi42OSAyMCA2IDIwSDE5QzIxLjc2IDIwIDI0IDE3Ljc2IDI0IDE1QzI0IDEyLjM2IDIxLjk1IDEwLjIyIDE5LjM1IDEwLjA0WiIgZmlsbD0iI0Y0ODAyMiIvPjwvc3ZnPg==';
-            $counter.html('').css({ 'background-color': '#ffffff', 'background-image': `url("${cloudflareLogo}")`, 'background-size': '16px 16px', 'background-repeat': 'no-repeat', 'background-position': 'center' });
+            $counter.html('').css({ 'background-color': '#ffffff', 'background-image': `url("${CLOUDFLARE_LOGO}")`, 'background-size': '16px 16px', 'background-repeat': 'no-repeat', 'background-position': 'center' });
             this.$tl_button.addClass('has-unread-messages').fadeIn();
             return;
         }
         if (this.is410) {
             const $counter = this.$tl_button.find('.topiclive-counter');
-            const errorIcon16 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAALEUExURUxpcf7ihv/0oeuVNfK1Xv7/wf//6uqPMPS3WvzRff/Vc/nOfv/sh//Pbf3WdEI9Rv7iiP7ce//2rv/Nb/zknv/bevutMv/gkv/wrPzgmfbFcvrXjPzkmv7xq//hf//skP3cgv/mhfGvVP/shF1KOXZNMP/Xff3poP/FYf/AXPmaDf/rhO2ePa+Viv/legAPPf62SvvQd/6NFS0rN/SkPfvZiNp0FoZFD7VUFf7ecf6UGP+fIur//xwYIvOIFuiKH+yIGY6Ki59rPi8rM/+dG1JPXXpwY56hqtyxZ+eQKfvTdURDUEZEUF5cZ/n39pZaHU1JUvnWgv7caIqHjXh5hTk4Q9t7F3dzd0FEVTw6RZViOpaUlpqYm/2QE+aGGEkyJI1pTE9MUtTT02daUyorOX99gPSMGBYVIv+REfCLGP+mDPmLFLFuJWRfYuqHFko3LuKEGEZCSf3ajf71s//4uP/riP/qhv/Zdf/lg//efP/1t//qn/3Sb//ll926b/vGbf/NavfWdP/0o/3iesiaXP/pgv/ddP/XcNSfV/q3VvK4VuvDav7uov/BUv/jeP/fdMSUV//aaLNpGv/rkP3GS/+ySN6QH+OvR//faP/ecP/HNP+yJ+aqMf2jIf66KfS3IvmZJKlnG7FiDfzigP/GKNqIGv6UFumNK2tna/+wJvC9Qv/AJuq0OCMiMP+nIvnOX/6kIpSGaC8wR//mdOyQGZ+WkkpLW4d/eO6dGy8sNsybN7qNPfilII2QnHhoXe3s7NbX24JqULO5x519UKCenyktQ66HSjk1Pv6TFG1rcLSwrj9EXS8qL83MzSEeJ8vKzmpmayMfKGRpfjo/TpWYpyomLY6OltDPzzQxOUFAU3x6fmxwfI6KjRscKZORlWpoctTT1Lu9wpqYm42Lj/+YHnJucp6eojc0PS8rMjU0PtiFJPONGDdGz4cAAABxdFJOUwCN+hdmAgIBAwL97P38aAIDY/392/4V/v7bdLu77P78cf2R/QIDAuX9+hj8agf9HP1ybK/nthuaGv7w/AHz4Ha9/uHY/aL9/LX+2kmW/vz9ytr+/fxveP7+bPz8+P7A/v3++/6I/r79AdwWdeb93X3+CABJWgAAAAlwSFlzAAALEwAACxMBAJqcGAAAARtJREFUGNMBEAHv/gAAABAAFiAcFBkbGgMACAcAAAAFABEdehh7fRdyCwQACQAABgABdBIfIR4VCg0TfyIAJgAADnMCDHV4eXd8gCgpiSwAACongiN2foGGh4iKjTCVNDYAMYwrhYOEi5GUkpabnTugPwA1ky6Oj5CXmp6ipamwRKZAAFGjOZmYnJ+kq7i8rrRJpz4ASrNSr6qsurvGw8G+tU22QgBIsUa30NnU0svCxb3AU61QAEWyVM/W3+Da2M3Hyb9XcUMATLlb197n4+LV3MzEyk6oPQBV0VxiZejm4d3b01hHQXEzAEvOYeXpZ21jX2BaT6E3Ly0APFlkb2zqcOvkXcg6MgAAJAAAAGgAamtmaW5eVjgAJQ8Ah7RsxA/wK1MAAABXelRYdFJhdyBwcm9maWxlIHR5cGUgaXB0YwAAeJzj8gwIcVYoKMpPy8xJ5VIAAyMLLmMLEyMTS5MUAxMgRIA0w2QDI7NUIMvY1MjEzMQcxAfLgEigSi4A6hcRdPJCNZUAAAAASUVORK5CYII=';
-            $counter.html('').css({ 'background-color': '#FFffff', 'background-image': `url("${errorIcon16}")`, 'background-size': '16px 16px', 'background-repeat': 'no-repeat', 'background-position': 'center' });
+            $counter.html('').css({ 'background-color': '#FFffff', 'background-image': `url("${ERROR_ICON_16}")`, 'background-size': '16px 16px', 'background-repeat': 'no-repeat', 'background-position': 'center' });
             this.$tl_button.addClass('has-unread-messages').fadeIn();
             return;
         }
@@ -2311,6 +2333,7 @@ updateDesktopButtonPosition() {
 
         this.favicon = new Favicon();
         this.son = new Audio('https://github.com/moyaona/TopicLivePlus/raw/refs/heads/main/notification_sound_tl.mp3');
+        this.son.preload = 'none';
         this.suivreOnglets();
         this.initScrollButton();
         this.initForumListButton();
@@ -2318,8 +2341,8 @@ updateDesktopButtonPosition() {
         this.initConnectedCounter();
         this.initPartialQuoteSystem();
         if (window.location.pathname.startsWith('/forums/0-')) {
-    this.initSettingsMenu();
-}
+            this.initSettingsMenu();
+        }
         this.initOtherScriptObserver();
         this.init();
         addEventListener('instantclick:newpage', this.init.bind(this));
@@ -2337,7 +2360,7 @@ updateDesktopButtonPosition() {
         return lien;
     }
 
-  _getCurrentForumId() {
+    _getCurrentForumId() {
         const match = window.location.pathname.match(/forums\/(?:1|42)-(?<forumid>[0-9]+)-/);
         return match ? match.groups.forumid : null;
     }
@@ -2350,13 +2373,19 @@ updateDesktopButtonPosition() {
         if (this.isStandby || this.isBlocked || this.is410) return;
         if (typeof this.idanalyse !== 'undefined') window.clearTimeout(this.idanalyse);
 
-        let duree = this.retryDelayMs !== null
-            ? this.retryDelayMs
-            : this.pollIntervals[this.pollIntervalIndex];
-
-        // En arrière-plan, on évite les requêtes trop fréquentes.
-        if (!this.ongletActif && this.retryDelayMs === null) {
-            duree = Math.max(duree, 20000);
+        let duree;
+        if (this.retryDelayMs !== null) {
+            // Backoff 429 / erreur réseau : prioritaire sur tout le reste
+            duree = this.retryDelayMs;
+        } else if (this.chainer) {
+            // Une page vient d'être remplie : on sonde la suivante rapidement (une seule fois)
+            duree = 1500;
+        } else {
+            duree = this.pollIntervals[this.pollIntervalIndex];
+            // Tant qu'on est en mode "chat" (collé en bas), on reste réactif
+            if (this.isChatModeActive) duree = Math.min(duree, 30000);
+            // En arrière-plan, on évite les requêtes trop fréquentes.
+            if (!this.ongletActif) duree = Math.max(duree, 20000);
         }
 
         this.oldInstance = this.instance;
@@ -2388,42 +2417,50 @@ updateDesktopButtonPosition() {
         console.warn(`[TopicLive+] HTTP 429 : nouvelle tentative dans ${Math.ceil(this.retryDelayMs / 1000)} s.`);
     }
 
-  majUrl(page) {
-    if (this.estMP) return;
+    /**
+     * Flux continu sur une seule page.
+     * - this.url est l'URL qu'on interroge à chaque poll.
+     * - Quand la page interrogée contient 20 messages (pleine), on interroge ensuite la page suivante.
+     * - Si la page suivante n'existe pas encore, JVC renvoie la page précédente (redirection) :
+     *   on le détecte via le lien canonical et on continue de sonder la même URL sans rien ajouter.
+     * - Dès que la page suivante existe, ses messages sont ajoutés à la suite dans la même page.
+     */
+    majUrl(page) {
+        if (this.estMP) return;
 
-    // La pagination JVC étant injectée côté client, on détecte le débordement
-    // par comptage : si le fetch renvoie 20 posts et qu'on en connaît déjà 20,
-    // on passe à la page suivante sans vider les messages.
-    const POSTS_PAR_PAGE = 20;
+        const pagePollee = this.pageDepuisUrl(this.url);
+        const nbMsgs = page.trouver(this.class_msg).length;
 
-    const nvMsgsCount = page.trouver(`${TL.class_msg}:not(.msg-pseudo-blacklist)`).length;
-
-    const testUrl = this.url.split('-');
-    const pageActuelle = parseInt(testUrl[3], 10) || 1;
-
-    if (nvMsgsCount >= POSTS_PAR_PAGE && this.messages.length >= POSTS_PAR_PAGE) {
-        const pageNext = pageActuelle + 1;
-        testUrl[3] = pageNext;
-        this.url = testUrl.join('-');
-        return;
-    }
-
-    const $bouton = page.trouver('.pagination__item--last:not(.pagination__item--disabled)');
-    const numPage = page.trouver(`${this.class_num_page}:first`).text();
-
-    if ($bouton.length > 0) {
-        const nouvelleUrl = $bouton.attr('href') || '';
-        if (nouvelleUrl && nouvelleUrl !== this.url) {
-            this.url = nouvelleUrl;
+        let existe;
+        if (this.pageRetournee !== null) {
+            existe = (this.pageRetournee === pagePollee);
+        } else {
+            // Pas de canonical : on considère la page réelle si c'est la page confirmée ou si elle a apporté du nouveau
+            existe = (pagePollee === this.pageConfirmee) || this.lastScanNew > 0;
         }
-    } else if (testUrl[3] != numPage) {
-        testUrl[3] = numPage;
-        this.url = testUrl.join('-');
+        if (!existe) return; // redirigé : la page suivante n'existe pas encore, on continue de la sonder
+
+        this.pageConfirmee = pagePollee;
+
+        if (nbMsgs >= POSTS_PAR_PAGE) {
+            this.url = this.urlPourPage(this.url, pagePollee + 1);
+            this.chainer = true; // sonde la page suivante rapidement
+        }
     }
-}
 
     suivreOnglets() {
-        document.addEventListener('visibilitychange', () => { this.ongletActif = !document.hidden; });
+        document.addEventListener('visibilitychange', () => {
+            this.ongletActif = !document.hidden;
+            // Retour sur l'onglet : vérification immédiate si le dernier poll est ancien
+            if (!this.ongletActif) return;
+            if (this.isStandby || this.isBlocked || this.is410 || this.isForumPage || this.isLoading) return;
+            if (!this.estSurDernierePage || this.retryDelayMs !== null) return;
+            if (Date.now() - this.dernierPoll < 10000) return;
+            window.clearTimeout(this.idanalyse);
+            this.pollIntervalIndex = 0;
+            this.oldInstance = this.instance;
+            this.charger();
+        });
     }
 
     handleCloudflareBlock() {
@@ -2474,8 +2511,7 @@ updateDesktopButtonPosition() {
             if (document.getElementById(bannerId)) return;
             const bannerCSS = `#${bannerId} { display: flex; align-items: center; justify-content: center; position: fixed; top: 25%; width: auto; background-color: rgba(22, 22, 22, 0.5); backdrop-filter: blur(3px); color: #FFFFFF; text-align: center; padding: 15px 25px; font-size: 16px; font-weight: bold; z-index: 99999; border-radius: 8px; border: 1px solid #FFFFFF; opacity: 0; visibility: hidden; transition: opacity 0.4s ease-out; } #${bannerId}.visible { opacity: 1; visibility: visible; } #${bannerId} .tl-410-icon { width: 24px; height: 24px; margin-right: 15px; flex-shrink: 0; }`;
             $('head').append(`<style type='text/css'>${bannerCSS}</style>`);
-            const errorIcon24 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAACeVBMVEUAAAD8+/siHib7lxv+1mk6OEUmIiv+pyNHR1b+43r+uCksKTT8ixf+3HL+64v/6YT+wS00Mjz+44MYFBz+03P+23v+zGtVVmZCQkz+w1vqiBSsWgv++sv/8JHp6Oj/niD944rX1tf+7JH+3YIwLjf+yWP+xGPGllf+u1QdGSLtkxbleRb9vFr9s0uXlpmIhopVU1n++8T+9MO2tbdoaHPBiUrGxsdAPUnkdgv+1Xp3dXn+87z+87Wnpqn8oR1oZWr97Kv8zHFXWnD/0V1XSUXqpCf98pv65JPInmJLTWL+q0P/xzvoiCTx8O/96rT+/KL+7Jnys1LDjFD97br886L724z/yEXohzX+/qr866L93ZxeYHJxbnFPUmbqm1X9tlP9qjbomijHdhTogg3Pz9H+9smurbL984v0wHugg4SBiZX7zIX1034ZHCpkXF/jtV3Wplqaelr2t1b6r0r2qUJrU0HXlDXajDPlfijHeSPZihoRDRTU0c7++7PDubP85Kv625T904p5eoWKgnn1zHL/xWr2xWmSeGLzq1RSTlPLkE7ntEcvMkCUZDtDOzt4VDq8eznqpTjrlzXLgzS4dCnYfiTNiRrafxe4axPm4t7++r6zqqSlnJf3ypb1woz204jyuoLrsn713H2Ui3z9ynvwzXnprXf203O2oHL1yXGql2/dvGzyr2x6cmvTqmXlu2Lzq2G9l17LoFnXsFaqflHwnE3rlUfrq0WodzOrcC63bSW3ZQ6qoJ2RjI+lmHXatnDNsG2Zg2fywmTzqVuRb1Z0XVGieUvyp0jpikFkT0HaCA+lAAAAAXRSTlMAQObYZgAAAAlwSFlzAAALEwAACxMBAJqcGAAABO5pVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDkuMS1jMDAxIDc5LjE0NjI4OTksIDIwMjMvMDYvMjUtMjA6MDE6NTUgICAgICAgICI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOnhtcD0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLyIgeG1sbnM6ZGM9Imh0dHA6Ly9wdXJsLm9yZy9kYy9lbGVtZW50cy8xLjEvIiB4bWxuczpwaG90b3Nob3A9Imh0dHA6Ly9ucy5hZG9iZS5jb20vcGhvdG9zaG9wLzEuMC8iIHhtbG5zOnhtcE1NPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvbW0vIiB4bWxuczpzdEV2dD0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL3NUeXBlL1Jlc291cmNlRXZlbnQjIiB4bXA6Q3JlYXRvclRvb2w9IkFkb2JlIFBob3Rvc2hvcCAyNS4zIChXaW5kb3dzKSIgeG1wOkNyZWF0ZURhdGU9IjIwMjUtMDktMDJUMDE6NTY6NDUrMDI6MDAiIHhtcDpNb2RpZnlEYXRlPSIyMDI1LTA5LTAyVDAzOjMzOjQxKzAyOjAwIiB4bXA6TWV0YWRhdGFEYXRlPSIyMDI1LTA5LTAyVDAzOjMzOjQxKzAyOjAwIiBkYzpmb3JtYXQ9ImltYWdlL3BuZyIgcGhvdG9zaG9wOkNvbG9yTW9kZT0iMiIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDpiMjYyYmUwOC04OWExLTE1NGItOGZhYS1mOTVmNDcxNjE1ZmEiIHhtcE1NOkRvY3VtZW50SUQ9InhtcC5kaWQ6YjI2MmJlMDgtODlhMS0xNTRiLThmYWEtZjk1ZjQ3MTYxNWZhIiB4bXBNTTpPcmlnaW5hbERvY3VtZW50SUQ9InhtcC5kaWQ6YjI2MmJlMDgtODlhMS0xNTRiLThmYWEtZjk1ZjQ3MTYxNWZhIj4gPHhtcE1NOkhpc3Rvcnk+IDxyZGY6U2VxPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0iY3JlYXRlZCIgc3RFdnQ6aW5zdGFuY2VJRD0ieG1wLmlpZDpiMjYyYmUwOC04OWExLTE1NGItOGZhYS1mOTVmNDcxNjE1ZmEiIHN0RXZ0OndoZW49IjIwMjUtMDktMDJUMDE6NTY6NDUrMDI6MDAiIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFkb2JlIFBob3Rvc2hvcCAyNS4zIChXaW5kb3dzKSIvPiA8L3JkZjpTZXE+IDwveG1wTU06SGlzdG9yeT4gPC9yZGY6RGVzY3JpcHRpb24+IDwvcmRmOlJERj4gPC94OnhtcG1ldGE+IDw/eHBhY2tldCBlbmQ9InIiPz6AltmBAAAB9klEQVQokV1Sy2vTcBx9n883SX8k7cziZsBOLZQyWzA6x+bJoghDmBuIDBSdlyLozjuJA0X8A7yIJw+ioggDL8p2mAdRROpFq45NqtUdxmraNbi0abN4cCviuzweDx68xwO2Md2789jFhx1Jf2nqZ3mtFwmgPjQxCAAQAID00We5HSW3sva1S7zJv+gY4+W1jVIxUm/1/dr9diKIftmKGi9kliuQIBCgliTHuDUGCKB/w61UQewqQa2RJMdo1/uLYKRzPVgn6YKrNWrdY3DQlt+nAUb74+c6eQ/mH1VdXBvZZ9sl/dOPUQhkexbhQQvsAkYGZgY+AN8TrxyHp7HgeZBi0bimLZQBwJSA1Um6eseF5AKHlgAPetUH2kAkznUXLQCnr8Dz4Ff87UmkeAtwc+G5OQD+ubOzi8V1GVB1ZuDS85OroVBjc5OWn9x7nWg2I749JS6XWn335yMrzTOxcuC/pGAl2upytRRgDsukWnI4mSTdolRqF1mqopqALBPtyasKHVBUnRQ+ZdFTi1VCCvJvNbQEvwk5ZpNud8e/ye0IoChElGeDdGI+bHCO6PxtxQQUNoYOMrNJN5mt/YqqD58AAKhsWMzMiq7K4Zm7mpY5stUxbA4WbgghhBCapmUy1/89A0Yr7wDguLP3Mf7DbDabzU525B+VgKLP+4NhawAAAABJRU5ErkJggg==';
-            const $banner = $(`<div id="${bannerId}"><img class="tl-410-icon" src="${errorIcon24}" alt="Erreur 410"><span>410 : Topic censuré par la liberté d'expression</span></div>`);
+            const $banner = $(`<div id="${bannerId}"><img class="tl-410-icon" src="${ERROR_ICON_24}" alt="Erreur 410"><span>410 : Topic censuré par la liberté d'expression</span></div>`);
             $('body').prepend($banner);
             const positionBanner = () => {
                 if ($(window).width() < 567) {
@@ -2504,82 +2540,107 @@ updateDesktopButtonPosition() {
         window.clearTimeout(this.idanalyse);
         $.ajax({
             type: 'GET', url: this.url, timeout: 15000,
-            success: (data, textStatus, jqXHR) => {
-                const responseText = jqXHR.responseText;
-                if (responseText.includes('id="cf-challenge-form"') || responseText.includes('<title>Just a moment...</title>')) {
-                    TL.handleCloudflareBlock(); return;
+            // NB : pas de "success: async" ici, jQuery 1.9.1 ne reconnaît pas une fonction async comme une fonction
+            // (isFunction -> false) et ignorerait silencieusement le callback.
+            success: (data, textStatus, jqXHR) => { (async () => {
+                try {
+                    const responseText = jqXHR.responseText;
+                    if (responseText.includes('id="cf-challenge-form"') || responseText.includes('<title>Just a moment...</title>')) {
+                        TL.handleCloudflareBlock(); return;
+                    }
+                    if (this.oldInstance != this.instance) return;
+                    this.retryDelayMs = null;
+                    this.rateLimitBackoffMs = 0;
+                    this.erreursConsecutives = 0;
+                    this.dernierPoll = Date.now();
+
+                    // Page réellement renvoyée par le serveur (détecte les redirections vers la dernière page)
+                    const canonicalMatch = responseText.match(/rel="canonical" href="[^"]*-(\d+)-0-1-0-[^"]*"/);
+                    this.pageRetournee = canonicalMatch ? parseInt(canonicalMatch[1], 10) : null;
+
+                    blocChargement.removeClass('topiclive-loading').addClass('topiclive-loaded');
+
+                    // Les actions (citer, signaler...) sont prêtes avant l'affichage des nouveaux messages
+                    await this.updateActionsMapFromHtml(responseText);
+                    if (this.oldInstance != this.instance) return;
+
+                    cb($(responseText.substring(responseText.indexOf('<!DOCTYPE html>'))));
+                    setTimeout(() => { blocChargement.removeClass('topiclive-loaded'); }, 100);
+                    TL.loop();
+                } catch (err) {
+                    console.error('[TopicLive+] Erreur traitement réponse :', err);
+                    TL.loop();
+                } finally {
+                    this.isLoading = false;
                 }
-                if (this.oldInstance != this.instance) return;
-                this.retryDelayMs = null;
-                this.rateLimitBackoffMs = 0;
-                blocChargement.removeClass('topiclive-loading').addClass('topiclive-loaded');
-                cb($(responseText.substring(responseText.indexOf('<!DOCTYPE html>'))));
-              this.updateActionsMapFromHtml(responseText);
-                setTimeout(() => { blocChargement.removeClass('topiclive-loaded'); }, 100);
-                TL.loop();
-            },
+            })(); },
             error: (jqXHR) => {
-                if (jqXHR.status === 403 && (jqXHR.responseText || '').includes('Cloudflare')) { TL.handleCloudflareBlock(); return; }
-                if (jqXHR.status === 410) { TL.handle410Error(); return; }
-                if (jqXHR.status === 429) {
+                this.isLoading = false;
+                const status = jqXHR.status;
+                if (status === 403 && (jqXHR.responseText || '').includes('Cloudflare')) { TL.handleCloudflareBlock(); return; }
+
+                // Sondage de la page suivante : une page inexistante peut répondre 404/410, ce n'est pas un topic censuré
+                if ((status === 404 || status === 410) && this.pageDepuisUrl(this.url) > this.pageConfirmee) {
+                    this.url = this.urlPourPage(this.url, this.pageConfirmee);
+                    TL.loop();
+                    return;
+                }
+
+                if (status === 410) { TL.handle410Error(); return; }
+                if (status === 429) {
                     this.handleRateLimit(jqXHR);
-                } else if (jqXHR.status === 0 || jqXHR.status >= 500) {
-                    // Incident réseau/serveur : temporisation ponctuelle sans accélérer le polling.
-                    this.retryDelayMs = Math.max(this.retryDelayMs || 0, 20000);
+                } else {
+                    // Erreur réseau / serveur : backoff exponentiel (20 s -> 120 s), sans accélérer le polling
+                    this.erreursConsecutives = Math.min(this.erreursConsecutives + 1, 10);
+                    const delai = Math.min(20000 * Math.pow(2, this.erreursConsecutives - 1), 120000);
+                    this.retryDelayMs = Math.max(this.retryDelayMs || 0, delai);
                 }
                 TL.loop();
-            },
-            complete: () => { this.isLoading = false; }
+            }
         });
     }
 
-async updateActionsMapFromHtml(html) {
-    try {
-        const match = html.match(/forumsAppPayload\s*=\s*["']?([^"']+)["']?/);
-        if (!match || !match[1]) return;
-        const binaryString = atob(match[1]);
-        const bytes = new Uint8Array(binaryString.length);
-        for (let i = 0; i < binaryString.length; i++) bytes[i] = binaryString.charCodeAt(i);
-        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-        const decompressed = await new Response(stream).text();
-        const payload = JSON.parse(decompressed);
-    TL.isModerator = !!payload.topicActions?.showCheckbox;
-        if (payload && payload.listMessage) {
-           if (!this.messagesActionsMap) this.messagesActionsMap = {};
-if (!this.messagesTextMap) this.messagesTextMap = {};
+    async updateActionsMapFromHtml(html) {
+        try {
+            const match = html.match(/forumsAppPayload\s*=\s*["']?([^"']+)["']?/);
+            if (!match || !match[1]) return;
+            const payload = await decoderPayloadGzip(match[1]);
+            TL.isModerator = !!payload.topicActions?.showCheckbox;
+            if (payload && payload.listMessage) {
+                if (!this.messagesActionsMap) this.messagesActionsMap = {};
+                if (!this.messagesTextMap) this.messagesTextMap = {};
 
-for (const msg of payload.listMessage) {
-    this.messagesActionsMap[msg.id] = msg.actions;
-    this.messagesTextMap[msg.id] = msg.text;
-}
-        }
-   if (payload?.forumInfo?.header?.btnVal !== undefined) {
-    const nb = payload.forumInfo.header.btnVal;
-    const wantCounter = this.isForumPage ? this.options.counterOnForums : this.options.counterOnTopics;
+                for (const msg of payload.listMessage) {
+                    this.messagesActionsMap[msg.id] = msg.actions;
+                    this.messagesTextMap[msg.id] = msg.text;
+                }
+            }
+            if (payload?.forumInfo?.header?.btnVal !== undefined) {
+                const nb = payload.forumInfo.header.btnVal;
+                const wantCounter = this.isForumPage ? false : this.options.counterOnTopics;
 
-    if (this.options.mobileMode) {
-        // Mode Mobile : ancien compteur flottant, en haut, sur topic ET liste
-        if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.hide();
-        if (this.$tl_connected_counter) {
-            if (wantCounter) { this.$tl_connected_counter.text(nb).show(); } else { this.$tl_connected_counter.hide(); }
-        }
-    } else {
-        // Mode Web : rien sur la liste, compteur en bas sur un topic
-        if (this.$tl_connected_counter) this.$tl_connected_counter.hide();
-        if (this.isForumPage) {
-            if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.hide();
-        } else if (this.$tl_connected_counter_clone) {
-            if (wantCounter) { this.$tl_connected_counter_clone.text(nb).show(); } else { this.$tl_connected_counter_clone.hide(); }
+                if (this.options.mobileMode) {
+                    // Mode Mobile : ancien compteur flottant, en haut, sur topic ET liste
+                    if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.hide();
+                    if (this.$tl_connected_counter) {
+                        if (wantCounter) { this.$tl_connected_counter.text(nb).show(); } else { this.$tl_connected_counter.hide(); }
+                    }
+                } else {
+                    // Mode Web : rien sur la liste, compteur en bas sur un topic
+                    if (this.$tl_connected_counter) this.$tl_connected_counter.hide();
+                    if (this.isForumPage) {
+                        if (this.$tl_connected_counter_clone) this.$tl_connected_counter_clone.hide();
+                    } else if (this.$tl_connected_counter_clone) {
+                        if (wantCounter) { this.$tl_connected_counter_clone.text(nb).show(); } else { this.$tl_connected_counter_clone.hide(); }
+                    }
+                }
+
+                $('.userCount__number').text(nb);
+            }
+        } catch (e) {
+            console.error('[TopicLive+] updateActionsMapFromHtml:', e);
         }
     }
-
-    $('.userCount__number').text(nb);
-}
-  } catch (e) {
-    console.error('[TopicLive+] updateActionsMapFromHtml:', e);
-
-    }
-}
 
     loopForum() {
         if (this.isStandby) return;
@@ -2589,19 +2650,18 @@ for (const msg of payload.listMessage) {
         this.idForumAnalyse = setTimeout(this.chargerForum.bind(this), duree);
     }
 
-
     chargerForum() {
         if (this.isLoading) return;
         if (this.oldInstance != this.instance) return;
         this.isLoading = true;
         $.ajax({
             type: 'GET', url: this.url, timeout: 5000,
-           success: (data, textStatus, jqXHR) => {
-    if (this.oldInstance != this.instance) return;
+            success: (data, textStatus, jqXHR) => {
+                if (this.oldInstance != this.instance) return;
 
-    this.updateActionsMapFromHtml(jqXHR.responseText);
-    this.loopForum();
-},
+                this.updateActionsMapFromHtml(jqXHR.responseText);
+                this.loopForum();
+            },
             error: () => { if (this.oldInstance == this.instance) this.loopForum(); },
             complete: () => { this.isLoading = false; }
         });
@@ -2611,9 +2671,9 @@ for (const msg of payload.listMessage) {
         const connectesText = $page.find('.nb-connect-fofo').text().trim();
         if (connectesText && this.$tl_connected_counter) {
             this.$tl_connected_counter.text(connectesText.split(' ')[0]);
-          this.$tl_connected_counter_clone
-    .text(connectesText.split(' ')[0])
-    .show();
+            this.$tl_connected_counter_clone
+                .text(connectesText.split(' ')[0])
+                .show();
         }
     }
 }
