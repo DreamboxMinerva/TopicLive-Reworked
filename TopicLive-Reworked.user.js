@@ -7,13 +7,37 @@
 // @run-at        document-end
 // @require       https://ajax.googleapis.com/ajax/libs/jquery/1.9.1/jquery.min.js
 // @icon          https://image.noelshack.com/fichiers/2026/25/5/1781893261-logo.png
-// @version       1.1.1
+// @version       1.1.2
 // @grant         GM_xmlhttpRequest
 // @connect       raw.githubusercontent.com
 // @noframes
 // ==/UserScript==
 
-
+/*
+ * 1.1.2 : la sonde de la page suivante contourne le cache du navigateur (une redirection
+ *         page N+1 -> page N mise en cache empêchait de voir N+1 une fois créée => F5 nécessaire).
+ *         Mode debug : localStorage.setItem('tl_debug','true') puis F5, logs dans la console.
+ * 1.1.1 : correctif - le callback success de GET() n'était jamais appelé (jQuery 1.9.1 + fonction async).
+ * 1.1.0 :
+ *  - Flux continu sur UNE seule page : quand la page atteint 20 messages, le script
+ *    enchaîne tout seul sur la page suivante (sondage de page+1, détection des
+ *    redirections) et ajoute les messages à la suite, sans jamais changer de page.
+ *  - init() : remise à zéro propre (timers, dernière page) lors d'un changement de page InstantClick.
+ *  - demarrerSiDernierePage : en cas d'erreur/429, on réessaie au lieu de conclure "dernière page".
+ *  - Détection des nouveaux messages fiable (lastScanNew) pour le polling adaptatif.
+ *  - Suppression du bloc "connectés" inutile au début de scan().
+ *  - Le premier envoi utilise le formSession décodé (gzip).
+ *  - Scroll : throttle rAF, favicon redessinée uniquement si le texte change, positions mises en cache.
+ *  - MutationObserver : plus d'observer permanent pour le menu modération (délégation), debounce rAF pour le bouton settings.
+ *  - Son : preload none + play().catch.
+ *  - Mémoire : Set d'ids vus, nettoyage des handlers des messages retirés du DOM.
+ *  - Erreurs réseau : backoff exponentiel (20 s -> 120 s).
+ *  - Retour sur l'onglet : vérification immédiate si le dernier poll est ancien.
+ *  - Boutons d'action prêts dès l'affichage du message (plus de pop-in).
+ *  - Nettoyage du code mort, échappement HTML des textes venant du serveur.
+ * 1.0.9 : polling adaptatif prudent inspiré de JVChat Premium, suppression
+ * du polling séparé du compteur, backoff HTTP 429 avec prise en compte Retry-After.
+ */
 
 const POSTS_PAR_PAGE = 20;
 const MAX_MESSAGES_DOM = 100;
@@ -29,6 +53,12 @@ function escapeHtml(s) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+function tlDebug(...args) {
+    try {
+        if (localStorage.getItem('tl_debug') === 'true') console.log('[TopicLive+ debug]', ...args);
+    } catch (e) {}
 }
 
 async function decoderPayloadGzip(base64) {
@@ -2438,12 +2468,14 @@ class TopicLive {
             // Pas de canonical : on considère la page réelle si c'est la page confirmée ou si elle a apporté du nouveau
             existe = (pagePollee === this.pageConfirmee) || this.lastScanNew > 0;
         }
+        tlDebug('majUrl', { pagePollee, nbMsgs, canonical: this.pageRetournee, existe, nouveaux: this.lastScanNew });
         if (!existe) return; // redirigé : la page suivante n'existe pas encore, on continue de la sonder
 
         this.pageConfirmee = pagePollee;
 
         if (nbMsgs >= POSTS_PAR_PAGE) {
             this.url = this.urlPourPage(this.url, pagePollee + 1);
+            tlDebug('page pleine -> sonde de la page', pagePollee + 1);
             this.chainer = true; // sonde la page suivante rapidement
         }
     }
@@ -2538,8 +2570,11 @@ class TopicLive {
         const blocChargement = $('#bloc-formulaire-forum .titre-bloc');
         blocChargement.addClass('topiclive-loading');
         window.clearTimeout(this.idanalyse);
+        // Sonde de la page suivante : on contourne le cache du navigateur (sinon une redirection
+        // N+1 -> N mise en cache masque la page N+1 une fois qu'elle existe)
+        const sonde = this.pageDepuisUrl(this.url) > this.pageConfirmee;
         $.ajax({
-            type: 'GET', url: this.url, timeout: 15000,
+            type: 'GET', url: this.url, timeout: 15000, cache: !sonde,
             // NB : pas de "success: async" ici, jQuery 1.9.1 ne reconnaît pas une fonction async comme une fonction
             // (isFunction -> false) et ignorerait silencieusement le callback.
             success: (data, textStatus, jqXHR) => { (async () => {
@@ -2557,6 +2592,7 @@ class TopicLive {
                     // Page réellement renvoyée par le serveur (détecte les redirections vers la dernière page)
                     const canonicalMatch = responseText.match(/rel="canonical" href="[^"]*-(\d+)-0-1-0-[^"]*"/);
                     this.pageRetournee = canonicalMatch ? parseInt(canonicalMatch[1], 10) : null;
+                    tlDebug('poll', { url: this.url, sonde, canonical: this.pageRetournee, confirmee: this.pageConfirmee });
 
                     blocChargement.removeClass('topiclive-loading').addClass('topiclive-loaded');
 
@@ -2577,6 +2613,7 @@ class TopicLive {
             error: (jqXHR) => {
                 this.isLoading = false;
                 const status = jqXHR.status;
+                tlDebug('erreur', { status, url: this.url });
                 if (status === 403 && (jqXHR.responseText || '').includes('Cloudflare')) { TL.handleCloudflareBlock(); return; }
 
                 // Sondage de la page suivante : une page inexistante peut répondre 404/410, ce n'est pas un topic censuré
